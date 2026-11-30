@@ -48,7 +48,7 @@ const STAGE_FOLDER = {anten:'暗転', zensyou:'全照', hansyou:'半照'};
 // Ver.8.0：「ストロボ独立」を復活（画像は img/[舞台]/ストロボ独立/[色].png を参照）。Cue一覧上の表記は Effect2
 const STROBE_FOLDER = {none:'ストロボ✖', static:'ストロボ静止', kurukuru:'ストロボくるくる', independent:'ストロボ独立'};
 const STROBE_LABEL_CUE = {static:'◯', kurukuru:'Effect1', independent:'Effect2', none:'なし'};
-const STROBE_BTN_LABEL = {static:'ストロボ静止', kurukuru:'ストロボクルクル', independent:'ストロボ独立', none:'ストロボ✖️'};
+const STROBE_BTN_LABEL = {static:'ストロボ静止', kurukuru:'ストロボくるくｒ', independent:'ストロボ独立', none:'ストロボ✖️'};
 const EXISTING_STROBE_CYCLE = ['static','kurukuru','independent','none'];
 const ORIGINAL_STROBE_CYCLE = ['none','static','kurukuru','independent'];
 // Ver.7.0 要件5：「ストロボ静止」は img/[舞台]/ストロボ静止/[色].png の色別ファイルを
