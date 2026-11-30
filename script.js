@@ -193,6 +193,13 @@ let state = {
   gameMode:null,
   // 追加要望⑫：判定結果ログ（リザルト画面用）{cueId,kind,target,actual,diff,pass}
   gameTimingLog:[],
+  // Ver.9.1：今回つくるもの（'song'=歌 | 'other'=それ以外）。初期設定で選び、「一緒に作る」ガイドが切り替わる
+  projectKind:null,
+  // Ver.9.1：Cue記録の方式（'now'=今の秒数で記録 | 'order'=順番だけ記録し、秒数は「今」ボタンで後から確定）
+  cueRecordMode:'now',
+  // Ver.9.1：YouTube埋め込み（再生しながらタイミングを取る用。音源のダウンロードは行わない）
+  youtubeUrl:'',
+  youtubeId:'',
   // Ver.6.0 要件8：チュートリアルの完了/スキップ状態はLocalStorageで管理するため、
   // state（localStorage保存対象）には含めない
 };
@@ -282,6 +289,9 @@ function initModalLogic(){
         state.effectKind = btn.dataset.value;
         state.effectType = btn.dataset.value; // 'existing' | 'original'
       }
+      if(group==='projectKind'){
+        state.projectKind = btn.dataset.value;   // Ver.9.1：'song' | 'other'
+      }
       checkModalReady();
     });
   });
@@ -294,7 +304,7 @@ function initModalLogic(){
     applyAllSettingsToUI();
     // Ver.8.1 §8-5：チュートリアルの「初期設定」ステップ中に押された場合は、選ばれた設定で
     // ステップ配列を再構築したうえで自動的に次のステップ（ステージ画面の説明）へ進める
-    if(document.body.classList.contains('tutorial-active') && tutorialStepIndex===1){
+    if(document.body.classList.contains('tutorial-active') && tutorialKind==='general' && tutorialStepIndex===1){
       tutorialStepIndex = 2;
       renderTutorialStep();
     }
@@ -313,7 +323,8 @@ function initModalLogic(){
 }
 function checkModalReady(){
   const bgSelected = !!$('.choice-btn.selected[data-group="bgColor"]');
-  let ready = bgSelected;
+  // Ver.9.1：「歌／それ以外」の選択も必須にする
+  let ready = bgSelected && !!$('.choice-btn.selected[data-group="projectKind"]');
   if(state.bgColorMode==='on'){
     const effectOnOffSelected = !!$('.choice-btn.selected[data-group="effectOnOff"]');
     ready = ready && effectOnOffSelected;
@@ -326,6 +337,10 @@ function checkModalReady(){
 }
 function prefillModalSelections(){
   $all('.choice-btn').forEach(b=>b.classList.remove('selected'));
+  if(state.projectKind){
+    const pk = $(`.choice-btn[data-group="projectKind"][data-value="${state.projectKind}"]`);
+    if(pk) pk.classList.add('selected');
+  }
   if(state.bgColorMode){
     const b = $(`.choice-btn[data-group="bgColor"][data-value="${state.bgColorMode}"]`);
     if(b) b.classList.add('selected');
@@ -699,7 +714,7 @@ function buildGeneralTutorialSteps(){
 
   const steps = [];
   steps.push({label:'1', title:'ようこそ！', body:'このチュートリアルでは「舞台演出プランナー」の基本的な使い方をご案内します。「次へ」で進み、「戻る」でひとつ前の説明に戻れます。黄色い枠の部分は、実際にクリックして操作を試すこともできます。', target:null});
-  steps.push({label:'2', title:'初期設定', body:'右上の「初期設定」ボタンから、背景色の有無やEffect（高速切り替え演出）の種類を選び直せます。まずはここでお使いの舞台に合わせた設定を選びましょう。', target:'#reopenInitBtn'});
+  steps.push({label:'2', title:'初期設定', body:'右上の「初期設定」ボタンから、今回つくるのが「歌」か「それ以外（ダンスなど）」か、背景色の有無、Effect（高速切り替え演出）の種類を選び直せます。まずはここで、お使いの舞台に合わせた設定を選びましょう。「歌」か「それ以外」かによって、このチュートリアルのあとに始まる「一緒に作る」ガイドが変わります。', target:'#reopenInitBtn'});
 
   // Ver.8.1 §8-3：ステージ画面の説明（3-1〜3-3）
   steps.push({label:'3-1', title:'ステージ画面の説明', body:'暗転・全照・半照、のボタンによる明るさの切り替え、フェードイン、フェードアウトの設定、「配置アイテム」により画像を画面上に表示することが可能です。', target:'#stageArea'});
@@ -715,10 +730,13 @@ function buildGeneralTutorialSteps(){
   steps.push({label:'4', title:'配役パネル', body:'画面左の「👥 配役」パネルを開くと、登場人物・役者名・マイク・読み上げ音声・配役カラーを登録できます。パネルは開閉でき、閉じているときは省スペース表示になります。', target:'#castPanelToggle'});
   steps.push({label:'5', title:'台本タブ', body:'「台本」タブに台本本文を貼り付け、「話者割り当て」で「話者名：セリフ」の形式から自動的に配役と紐づけます。「音源追加」で本番の音源のタイミングを細かく設定できます。', target:'.tab-btn[data-tab="script"]'});
   steps.push({label:'6', title:'動画タブ', body:'「動画」タブでリハーサル動画を読み込み、再生しながら「📍 Cue記録」を押すと、その時点の動画の秒数でCueを記録できます。', target:'.tab-btn[data-tab="video"]'});
-  steps.push({label:'7', title:'Cue記録', body:'黄色い「📍 Cue記録」ボタンで、その時点の秒数・セリフ・舞台・背景・Effect・ストロボ・フェードなどをCue一覧に記録します。記録後は各Cueの「反映」ボタンでいつでも呼び出せます。', target:'#scriptCueBtn'});
-  steps.push({label:'8', title:'Cueタブ', body:'「Cue」タブでは、記録したCueを一覧で確認・編集できます。「反映」でその時点の照明状態を呼び出し、「✕」で削除できます。', target:'.tab-btn[data-tab="cue"]'});
+  steps.push({label:'7', title:'Cue記録', body:'黄色い「📍 Cue記録」ボタンで、その時点の秒数・セリフ・舞台・背景・Effect・ストロボ・フェードなどをCue一覧に記録します。横のメニューを「順番だけ記録」にすると、秒数は空欄（-）のまま順番だけを先に作っておけます（秒数は後で「今」ボタンで確定）。記録後は各Cueの「反映」ボタンでいつでも呼び出せます。', target:'#scriptCueBtn'});
+  steps.push({label:'8', title:'Cueタブ', body:'「Cue」タブでは、記録したCueを一覧で確認・編集できます。「反映」でその時点の照明状態を呼び出し、「✕」で削除できます。「⏱ タイミングモード」を押すと「今」ボタンが現れ、再生に合わせて押すだけで、上から順にCueの秒数を確定できます。', target:'.tab-btn[data-tab="cue"]'});
   steps.push({label:'9', title:'保存・出力', body:'「ZIP出力」でプロジェクト全体（音源・動画・画像を含む）を1つのZIPファイルとして保存し、「ZIP読込」でいつでも復元できます。また、放送班には完成した後に出力されたzipファイルを渡してください。期限が守られないと準備が間に合わずせっかく作成してもらった案が”実現できない”場合があるので、期限は絶対守ってください。お互いのために。', target:'#exportJsonBtn'});
-  steps.push({label:'10', title:'準備完了です！', body:'以上で基本操作の説明は終わりです。「チュートリアル」ボタンからいつでもこの説明を再度呼び出せます。それでは本番に向けて準備を進めましょう！', target:null});
+  const guideNote = state.projectKind
+    ? (state.projectKind==='song' ? '続けて、「歌」の照明づくりを一緒に進めるガイドが始まります。' : '続けて、「それ以外」の照明づくりを一緒に進めるガイドが始まります。')
+    : '右上の「🛠 一緒に作る」ボタンから、制作を一緒に進めるガイドを始められます（先に「初期設定」で「歌」か「それ以外」を選んでください）。';
+  steps.push({label:'10', title:'準備完了です！', body:'以上で基本操作の説明は終わりです。「チュートリアル」ボタンからいつでもこの説明を再度呼び出せます。' + guideNote, target:null});
   return steps;
 }
 // 追加要望①-A：ログイン成功時チュートリアル「班員の方へ」
@@ -756,11 +774,108 @@ function buildOtherTutorialSteps(){
   steps.push({title:'完了', body:'よくここまで読んだな。俺の予想ではここまで説明を読んでるのは、よっぽどの暇人かこれらの説明を読んで興奮する変人(変態)のどちらかだろう。前者ならば、”班員の方へ”をもう一度見たり本番モードで舞台演出の練習をすることをお勧めする。無論勉強や読書、対話なども強く勧めるぞ。後者の同志よ。学園生活を大切にな。放送室や調光室、PCは最高に楽しいがたまには人とかかわることを忘れるなよ。いいアイデアをもらえて自分の好きなことをより一層深められるぞ。', target:null});
   return steps;
 }
+// ============================================================
+// Ver.9.1：「一緒に作る」ガイド（歌／それ以外）。既存チュートリアルと同じ1つの共有モーダルを使い回す。
+//  ・各ステップで必要なタブへ自動で切り替え、操作する場所を黄色い枠で示す
+//  ・できたかどうかを自動で判定し、モーダル内に ✅ / ⬜ で表示する（「次へ」は常に押せる）
+// ============================================================
+let guideZipExported = false;   // ZIP出力ボタンが押され、出力が完了したか（ガイド内の判定用・保存しない）
+function guideSwitchTab(name){
+  const b = document.querySelector(`.tab-btn[data-tab="${name}"]`);
+  if(b && !b.classList.contains('active')) b.click();
+}
+function guideSetOrderMode(){
+  state.cueRecordMode = 'order';
+  if(typeof syncCueRecModeUI==='function') syncCueRecModeUI();
+  saveState();
+}
+function guideCheck(ok, okText, ngText){ return {ok:!!ok, text: ok ? okText : ngText}; }
+const GUIDE_DEADLINE_BODY = '出力したZIPファイルを、放送班の担当者に『期日までに』渡してください。本番の3日前までにはもらっておかないと、準備が間に合わない場合があります。それより遅くなった場合は、失敗したり一部反映されない部分が出たりすることがあるので、あらかじめご了承ください。';
+function guideTimingStep(extra){
+  return {title:'④ タイミングを「今」で確定', target:'#tab-cue .timing-toggle-btn', onEnter:()=>guideSwitchTab('cue'),
+    body:'「Cue」タブの「⏱ タイミングモード」を押すと、「今」ボタンが現れます。' + extra + 'タイミングを切り替えたい場所で「今」を押すと、Cue一覧の上から順に、その時点の秒数が確定します（Enterキーでも押せます）。押し間違えたら「↩ 1つ戻す」で戻せます。すべてのCueの秒数が確定したら完了です。',
+    check:()=>{
+      const total = state.cues.length, pend = pendingCues().length;
+      if(!total) return guideCheck(false,'','まだCueがありません。前のステップで「Cue記録」をしてください');
+      return guideCheck(pend===0, `すべてのCue（${total}件）の秒数が確定しました！`, `秒数が未確定のCueが残り ${pend} 件あります`);
+    }};
+}
+function buildGuideSongSteps(){
+  return [
+    {title:'一緒に作ろう（歌）', target:null,
+     body:'ここからは、歌に合わせた照明づくりを一緒に進めます。流れは ①歌詞を台本に貼る ②音源を用意する ③各シーンの照明イメージを作る ④Cueタブで「今」ボタンを押してタイミング確定 ⑤ZIP出力 ⑥放送班へ提出 の6つです。各ステップで画面を自動で切り替え、できたかどうかも ✅ で教えます。✖でいつでも中断でき、右上の「🛠 一緒に作る」から再開できます。'},
+    {title:'① 歌詞を台本に貼り付ける', target:'#scriptEditor', onEnter:()=>guideSwitchTab('script'),
+     body:'歌詞をインターネットなどで調べて、「台本」タブの入力欄にそのまま貼り付けてください。歌詞は、あとで「ここで照明を切り替えたい」という行を選ぶときに使います。',
+     check:()=>guideCheck((scriptEditor.textContent||'').trim().length>=10,'歌詞が貼り付けられています','台本がまだ空です')},
+    {title:'② 音源を用意する（A：YouTube）', target:'#ytUrlInput', onEnter:()=>guideSwitchTab('script'),
+     body:'曲のYouTubeのURLを貼って「読込」を押すと、画面の右下にプレーヤーが出て、再生しながらタイミングを取れます。ただし、①このアプリはYouTubeの音源をダウンロードすることはできません。②YouTubeの再生位置は、本番で使う音源ファイルと数秒ズレることがあります。③ZIPにはYouTubeの音は入りません。そのため、できれば次の（B）の音源ファイルも用意してください。',
+     check:()=>guideCheck(!!state.youtubeId,'YouTubeを読み込みました','YouTubeはまだ読み込んでいません（使わない場合は「次へ」でOK）')},
+    {title:'② 音源を用意する（B：音源ファイル・おすすめ）', target:'#scriptAudioAddLabel', onEnter:()=>guideSwitchTab('script'),
+     body:'本番で流す音源ファイル（mp3など）があれば、「音源追加」から追加してください。音源ファイルを追加すると、ZIPにも音源が入るので、放送班の側でもタイミングがズレません。音源は、購入・配信サービスなどで正規に入手したものや、使用が許可されているものを使い、YouTubeの音源をファイルにする場合も、著作権や利用規約、学校行事での利用ルールを必ず確認してください。YouTubeと音源ファイルの両方を入れた場合は、音源ファイルの再生位置が優先されます。',
+     check:()=>guideCheck(state.audioSources && state.audioSources.length>0, `音源を ${state.audioSources.length} 件追加しました`, '音源ファイルはまだ追加されていません')},
+    {title:'③ 照明のイメージを作る（1/3）方式を選ぶ', target:'#tab-script .cue-rec-mode', onEnter:()=>{ guideSwitchTab('script'); guideSetOrderMode(); },
+     body:'「Cue記録」の横のメニューを「順番だけ記録（秒数は後で）」にしました（自動で切り替えました）。この方式では、再生位置ではなく「順番」だけを先に決めておき、秒数は④の「今」ボタンであとから確定します。',
+     check:()=>guideCheck(state.cueRecordMode==='order','「順番だけ記録」になっています','「順番だけ記録」に切り替えてください')},
+    {title:'③ 照明のイメージを作る（2/3）照明を選ぶ', target:'#stageArea', onEnter:()=>guideSwitchTab('script'),
+     body:'1つ目のシーンの照明を作ります。ステージ画面で「暗転／全照／半照」、背景色、ストロボ、フェードなどを選んで、イメージどおりの見た目にしてください。'},
+    {title:'③ 照明のイメージを作る（3/3）歌詞を選んでCue記録', target:'#scriptCueBtn', onEnter:()=>guideSwitchTab('script'),
+     body:'台本の歌詞のうち、いま作った照明に切り替えてほしい行をドラッグで選択して、黄色い「📍 Cue記録」を押してください。この時点では秒数は「-」（未確定）のままで大丈夫です。「照明を選ぶ → 歌詞を選んでCue記録」を、曲の最後まで、シーンの数だけ繰り返してください。',
+     check:()=>guideCheck(state.cues.length>=1, `Cueを ${state.cues.length} 件記録しました（続けて追加できます）`, 'まだCueがありません')},
+    guideTimingStep('先に曲を再生しておき（YouTubeなら右下のプレーヤー、音源ファイルなら「台本」タブの音源の▶、バーの「▶ 再生」ボタンでも再生できます）、'),
+    {title:'⑤ ZIP出力', target:'#exportJsonBtn',
+     body:'画面右上の「ZIP出力」を押して、台本・Cue・音源などをまとめたZIPファイルを保存してください。',
+     check:()=>guideCheck(guideZipExported,'ZIPを出力しました','まだZIPを出力していません')},
+    {title:'⑥ 放送班の担当者に渡す', target:null,
+     body:GUIDE_DEADLINE_BODY + 'YouTubeだけを使い、音源ファイルを追加していない場合は、その旨も担当者に伝えてください。これで完了です。お疲れさまでした！'}
+  ];
+}
+function buildGuideOtherSteps(){
+  return [
+    {title:'一緒に作ろう（ダンスなど）', target:null,
+     body:'ここからは、ダンスなどの通し動画に合わせた照明づくりを一緒に進めます。流れは ①通し動画を撮る ②動画をアップロード ③各シーンの照明イメージを作る ④Cueタブで「今」ボタンを押してタイミング確定 ⑤ZIP出力 ⑥放送班へ提出 の6つです。各ステップで画面を自動で切り替え、できたかどうかも ✅ で教えます。✖でいつでも中断でき、右上の「🛠 一緒に作る」から再開できます。'},
+    {title:'① ダンスの通し動画を撮る', target:null,
+     body:'まず、ダンスを最初から最後まで通しで撮影した動画を用意してください（スマホなどで大丈夫です）。撮り終わったら「次へ」を押してください。'},
+    {title:'② 動画ファイルをアップロード', target:'#videoFileLabel', onEnter:()=>guideSwitchTab('video'),
+     body:'「動画」タブの「動画ファイル選択」から、撮影した通し動画を選んでアップロードしてください。',
+     check:()=>guideCheck(!!state.rehearsalVideoSrc,'動画を読み込みました','動画はまだ選ばれていません')},
+    {title:'③ 照明のイメージを作る（1/3）方式を選ぶ', target:'#tab-video .cue-rec-mode', onEnter:()=>{ guideSwitchTab('video'); guideSetOrderMode(); },
+     body:'「Cue記録」の横のメニューを「順番だけ記録（秒数は後で）」にしました（自動で切り替えました）。この方式では、再生位置ではなく「順番」だけを先に決めておき、秒数は④の「今」ボタンであとから確定します。',
+     check:()=>guideCheck(state.cueRecordMode==='order','「順番だけ記録」になっています','「順番だけ記録」に切り替えてください')},
+    {title:'③ 照明のイメージを作る（2/3）照明を選ぶ', target:'#stageArea', onEnter:()=>guideSwitchTab('video'),
+     body:'1つ目のシーンの照明を作ります。動画を見ながら、ステージ画面で「暗転／全照／半照」、背景色、ストロボ、フェードなどを選んで、イメージどおりの見た目にしてください。'},
+    {title:'③ 照明のイメージを作る（3/3）Cue記録', target:'#videoCueBtn', onEnter:()=>guideSwitchTab('video'),
+     body:'照明ができたら、黄色い「📍 Cue記録」を押してください。この時点では秒数は「-」（未確定）のままで大丈夫です。「照明を選ぶ → Cue記録」を、ダンスの最後まで、シーンの数だけ繰り返してください。',
+     check:()=>guideCheck(state.cues.length>=1, `Cueを ${state.cues.length} 件記録しました（続けて追加できます）`, 'まだCueがありません')},
+    guideTimingStep('動画を再生しながら押す場合は「動画」タブにも同じ「⏱ タイミングモード」があり、動画を見ながら押せるのでおすすめです（Cueタブのバーの「▶ 再生」ボタンでも動画を再生できます）。'),
+    {title:'⑤ ZIP出力', target:'#exportJsonBtn',
+     body:'画面右上の「ZIP出力」を押して、動画・CueなどをまとめたZIPファイルを保存してください。',
+     check:()=>guideCheck(guideZipExported,'ZIPを出力しました','まだZIPを出力していません')},
+    {title:'⑥ 放送班の担当者に渡す', target:null,
+     body:GUIDE_DEADLINE_BODY + 'これで完了です。お疲れさまでした！'}
+  ];
+}
+function updateTutorialStatus(){
+  const el = $('#tutorialStatus');
+  if(!el) return;
+  if(!document.body.classList.contains('tutorial-active') || (tutorialKind!=='guideSong' && tutorialKind!=='guideOther')){
+    el.classList.add('hidden'); return;
+  }
+  const step = buildTutorialSteps()[tutorialStepIndex];
+  if(!step || !step.check){ el.classList.add('hidden'); return; }
+  let r; try{ r = step.check(); }catch(e){ r = null; }
+  if(!r){ el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  el.classList.toggle('ng', !r.ok);
+  el.textContent = (r.ok ? '✅ ' : '⬜ ') + r.text;
+}
+setInterval(()=>{ if(document.body.classList.contains('tutorial-active')) updateTutorialStatus(); }, 700);
 // 追加要望①：3種のチュートリアルが同時に多重起動しないよう、常にこの1つの共有モーダルを使い回す
-let tutorialKind = 'general'; // 'general' | 'member' | 'other'
+let tutorialKind = 'general'; // 'general' | 'member' | 'other' | 'guideSong' | 'guideOther'
 function buildTutorialSteps(){
   if(tutorialKind==='member') return buildMemberTutorialSteps();
   if(tutorialKind==='other') return buildOtherTutorialSteps();
+  if(tutorialKind==='guideSong') return buildGuideSongSteps();
+  if(tutorialKind==='guideOther') return buildGuideOtherSteps();
   return buildGeneralTutorialSteps();
 }
 let tutorialStepIndex = 0;
@@ -813,6 +928,8 @@ function renderTutorialStep(){
   if(tutorialStepIndex>=steps.length) tutorialStepIndex = steps.length-1;
   if(tutorialStepIndex<0) tutorialStepIndex = 0;
   const step = steps[tutorialStepIndex];
+  // Ver.9.1：ガイドの各ステップに入ったとき、必要なタブへ自動で切り替える等の準備を行う
+  if(step.onEnter){ try{ step.onEnter(); }catch(e){ console.warn(e); } }
   // 追加要望①：「班員の方へ」「その他」チュートリアルは総ステップ数が固定でないため、
   // 実際のステップ数（steps.length）から動的に「n/合計」を表示する。一般チュートリアルのみ従来どおり「label/10」表記を維持する。
   if(tutorialKind==='general'){
@@ -825,6 +942,7 @@ function renderTutorialStep(){
   $('#tutorialNextBtn').textContent = (tutorialStepIndex===steps.length-1) ? '完了' : '次へ';
   // Ver.8.1 §8-4：進捗ドットはページ単位（実際に表示されるステップ数）で表示する
   $('#tutorialProgress').textContent = steps.map((s,i)=> i===tutorialStepIndex ? '●' : '○').join(' ');
+  updateTutorialStatus();
   const targetEl = step.target ? document.querySelector(step.target) : null;
   positionTutorialHighlight(targetEl);
 }
@@ -836,7 +954,7 @@ function startTutorial(kind){
   tutorialInterrupted = false;
   // 追加要望①-B：「その他」チュートリアルには「次回から表示しない」設定は存在しないため、チェックボックスごと隠す
   const skipRow = $('#tutorialSkipCheckbox').closest('label');
-  if(skipRow) skipRow.classList.toggle('hidden', tutorialKind==='other');
+  if(skipRow) skipRow.classList.toggle('hidden', tutorialKind==='other' || tutorialKind==='guideSong' || tutorialKind==='guideOther');
   $('#tutorialSkipCheckbox').checked = false;
   // 「班員の方へ」チュートリアルは、説明画面の表示と同時に設定メニューを開き、設定ボタンが再度押されるまで表示し続ける
   tutorialSettingsPinned = (tutorialKind==='member');
@@ -866,6 +984,11 @@ function closeTutorial(finished){
   if(kind==='other'){
     openOtherModal();
   }
+  // Ver.9.1：基本チュートリアルを最後まで見終えたら、初期設定で選んだ「歌／それ以外」の「一緒に作る」ガイドを続けて始める
+  const st = $('#tutorialStatus'); if(st) st.classList.add('hidden');
+  if(kind==='general' && finished && state.projectKind){
+    setTimeout(()=> startTutorial(state.projectKind==='song' ? 'guideSong' : 'guideOther'), 150);
+  }
 }
 // 「班員の方へ」チュートリアル：モード切替に応じて自動で次の説明へ進める
 //  4/8（index 3）：練習モード→本番モードに切り替わったら 5/8 へ
@@ -876,6 +999,16 @@ function tutorialAdvanceOnModeChange(toLocked){
   else if(!toLocked && tutorialStepIndex===4){ tutorialStepIndex = 5; renderTutorialStep(); }
 }
 $('#tutorialBtn').addEventListener('click', ()=> startTutorial('general'));
+// Ver.9.1：「🛠 一緒に作る」ボタン。初期設定で「歌／それ以外」が未選択なら、先に選んでもらう
+$('#guideStartBtn').addEventListener('click', ()=>{
+  if(!state.projectKind){
+    alert('先に「初期設定」で、今回つくるのが「歌」か「それ以外」かを選んでください。');
+    prefillModalSelections();
+    $('#initModal').classList.remove('hidden');
+    return;
+  }
+  startTutorial(state.projectKind==='song' ? 'guideSong' : 'guideOther');
+});
 // 追加要望①-A：設定メニュー内「班員の方へ」ボタンから、スキップ設定に関わらずいつでも手動起動できる
 $('#memberTutorialBtn').addEventListener('click', ()=>{
   $('#settingsMenu').classList.add('hidden');
@@ -988,6 +1121,9 @@ function applyAllSettingsToUI(){
   renderAudioTracks();
   updateGameHitButtonVisibility();
   syncVoiceSettingsUI();
+  syncCueRecModeUI();            // Ver.9.1
+  restoreYouTubeFromState();     // Ver.9.1
+  updateTimingUI();              // Ver.9.1
 }
 
 function updateCustomFxTabVisibility(){
@@ -1988,7 +2124,13 @@ function renderColorToggles(){
 let lastAppliedFilterColorHex = undefined;
 // 要件⑩：ストロボくるくるは単一画像を参照し、色は本関数のオーバーレイのみで表現する。
 // 色が変化した瞬間はフェードモードに応じてクロスフェード（フェードイン／フェードアウト）させる。
+// Ver.9.1：ストロボくるくるの色が勝手に変わる不具合の修正（その2）。
+// クロスフェード終了用のsetTimeoutが、色を素早く切り替えた後や別のストロボに変えた後にも遅れて実行され、
+// 古い色で上書きしていた。タイマーを必ず1つだけ保持し、新しい切替・別ストロボへの切替の前に取り消す。
+let kurukuruFadeTimer = null;
+function cancelKurukuruFade(){ if(kurukuruFadeTimer){ clearTimeout(kurukuruFadeTimer); kurukuruFadeTimer = null; } }
 function crossfadeColorFilter(newColorHex){
+  cancelKurukuruFade();
   const cur = $('#stageColorFilter');
   const inc = $('#stageColorFilter2');
   const dur = KURUKURU_CROSSFADE_SEC;
@@ -2009,7 +2151,8 @@ function crossfadeColorFilter(newColorHex){
     void inc.offsetWidth; // reflow
     inc.style.transition = `opacity ${dur}s linear`;
     inc.style.opacity = targetOpacity;
-    setTimeout(()=>{
+    kurukuruFadeTimer = setTimeout(()=>{
+      kurukuruFadeTimer = null;
       cur.style.transition='none';
       cur.style.backgroundColor = newColorHex || 'transparent';
       cur.style.opacity = targetOpacity;
@@ -2027,7 +2170,8 @@ function crossfadeColorFilter(newColorHex){
   inc.style.transition = `opacity ${dur}s linear`;
   cur.style.opacity = 0;
   inc.style.opacity = targetOpacity;
-  setTimeout(()=>{
+  kurukuruFadeTimer = setTimeout(()=>{
+    kurukuruFadeTimer = null;
     cur.style.transition='none';
     cur.style.backgroundColor = newColorHex || 'transparent';
     cur.style.opacity = targetOpacity;
@@ -2048,6 +2192,7 @@ function applyColorFilter(){
     return;
   }
   // ストロボくるくる以外は従来通りの単純な表示（画像自体に色が焼き込まれているため）
+  cancelKurukuruFade();   // Ver.9.1：くるくるのフェード終了タイマーが後から色を上書きしないようにする
   filter2.style.transition='none'; filter2.style.opacity=0;
   if(!hex){
     filter.style.transition='';
@@ -2646,10 +2791,14 @@ function currentTimeSource(){
   // ②再生中の音源トラック
   const playingTrack = Object.values(audioTrackEls).find(t=>t.audioEl && !t.audioEl.paused && !t.audioEl.ended);
   if(playingTrack) return playingTrack.audioEl.currentTime;
-  // ③ state.currentAudioTrackId の音源トラック
+  // Ver.9.1：YouTubeを再生中ならYouTubeの再生位置
+  if(ytIsPlaying()) return ytTime();
+  // ③state.currentAudioTrackId の音源トラック
   if(state.currentAudioTrackId && audioTrackEls[state.currentAudioTrackId] && audioTrackEls[state.currentAudioTrackId].audioEl){
     return audioTrackEls[state.currentAudioTrackId].audioEl.currentTime;
   }
+  // Ver.9.1：音源ファイルも動画も無く、YouTubeだけが読み込まれている場合は、停止中でもYouTubeの再生位置
+  if(!videoLoaded && !(state.audioSources && state.audioSources.length) && ytReady && state.youtubeId) return ytTime();
   // ④音源が1つも無い場合：動画があれば動画の秒数、無ければ'-'
   if(!(state.audioSources && state.audioSources.length)) return videoLoaded ? video.currentTime : '-';
   // 音源はあるが再生中・選択中トラックが特定できない場合：動画があれば動画の秒数、無ければ'-'
@@ -2674,6 +2823,9 @@ function reassignFaderFrom(startIndex, startDigit){
 }
 
 function recordCue(sec, source){
+  // Ver.9.1：「順番だけ記録」方式では、秒数は未確定（-）で記録し、並び順は記録した順のまま保つ
+  const orderOnly = (state.cueRecordMode==='order');
+  if(orderOnly) sec = '-';
   const strobeKey = currentStrobeKey();
   const strobeLabel = (state.effectType==='none' || !state.effectType)
     ? (strobeKey==='static' ? '◯' : 'なし')
@@ -2706,7 +2858,7 @@ function recordCue(sec, source){
     id: uid(),
     sec: secStr,
     line: currentLineText(),
-    audio: state.currentAudioLabel || '-',
+    audio: currentAudioLabelForCue(),
     stage: stageLabelMap[state.stageState] || state.stageState,
     // 追加要望⑧：Effectが「照明職人用」の場合、背景欄は色名ではなく「-」を記録する
     bg: (state.effectType==='original' && state.effectSubMode==='original') ? '-' : (currentColorName() || ''),
@@ -2722,7 +2874,9 @@ function recordCue(sec, source){
   // 追加実装：Cue記録ではSubへの自動保存を行わない（Sub反映は「データを保存」ボタンへ移動）
   state.cues.push(cue);
   // Ver.8.1 §7-2：数値の行は昇順、'-'（未確定）の行はその後ろに挿入順のまま並べる（NaN比較を避ける）
-  state.cues.sort((a,b)=>{
+  // Ver.9.1：「順番だけ記録」のときは並べ替えず、記録した順（＝事前に指定した順番）のままにする
+  if(orderOnly){ state.cues.forEach((c,i)=>{ c.orderNum = i+1; }); }
+  else state.cues.sort((a,b)=>{
     const av = parseFloat(a.sec), bv = parseFloat(b.sec);
     const aNan = isNaN(av), bNan = isNaN(bv);
     if(aNan && bNan) return 0;
@@ -2737,6 +2891,279 @@ function recordCue(sec, source){
 $('#videoCueBtn').addEventListener('click', ()=> recordCue(state.rehearsalVideoSrc ? video.currentTime : '-', 'video'));
 $('#scriptCueBtn').addEventListener('click', ()=> recordCue(currentTimeSource(), 'script'));
 $('#cueTabAddBtn').addEventListener('click', ()=> recordCue(currentTimeSource(), 'cue'));
+
+/* ============================================================
+   Ver.9.1：Cue記録の方式（順番だけ記録）／タイミングモード（「今」ボタン）／YouTube埋め込み
+   ・「順番だけ記録」：Cueの順番（照明・セリフ）だけを先に作り、秒数は未確定（-）のままにする
+   ・タイミングモード：再生に合わせて「今」を押すと、秒数が未確定のCueへ上から順に秒数を確定する
+   ・YouTube：埋め込みプレーヤーで再生し、その再生位置をタイミングに使う（音源のダウンロードは行わない）
+   ============================================================ */
+let timingModeOn = false;
+let timingHistory = [];     // 「今」で確定したCueのid（「1つ戻す」用）
+let timingNotice = '';      // 直前の操作に対する注意書き（例：前のCueより早い秒数）
+function isPendingCue(c){ return c.sec==='-' || c.sec==null || isNaN(parseFloat(c.sec)); }
+function pendingCues(){ return state.cues.filter(isPendingCue); }
+
+/* ---------- YouTube ---------- */
+let ytPlayer = null, ytReady = false, ytLoadedId = '', ytApiState = 'idle', ytApiCbs = [];
+function parseYouTubeId(text){
+  const t = (text||'').trim();
+  if(/^[A-Za-z0-9_-]{11}$/.test(t)) return t;
+  const m = t.match(/(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/|\/live\/|\/v\/)([A-Za-z0-9_-]{11})/);
+  return m ? m[1] : '';
+}
+function setYtStatus(msg){ const el = $('#ytStatus'); if(el) el.textContent = msg || ''; }
+function loadYouTubeApi(cb){
+  if(window.YT && window.YT.Player){ cb(); return; }
+  ytApiCbs.push(cb);
+  if(ytApiState==='loading') return;
+  ytApiState = 'loading';
+  const prev = window.onYouTubeIframeAPIReady;
+  window.onYouTubeIframeAPIReady = function(){
+    try{ if(typeof prev==='function') prev(); }catch(e){}
+    ytApiState = 'ready';
+    ytApiCbs.splice(0).forEach(f=>{ try{ f(); }catch(e){ console.warn(e); } });
+  };
+  const sc = document.createElement('script');
+  sc.src = 'https://www.youtube.com/iframe_api';
+  sc.onerror = ()=>{
+    ytApiState = 'idle'; ytApiCbs = [];
+    setYtStatus('YouTubeを読み込めませんでした（ネットワークで制限されている可能性があります）。音源ファイルを「音源追加」から追加してください。');
+  };
+  document.head.appendChild(sc);
+}
+function loadYouTubeById(id){
+  state.youtubeId = id;
+  ytLoadedId = id;
+  $('#ytMini').classList.remove('hidden');
+  setYtStatus('読み込み中…');
+  loadYouTubeApi(()=>{
+    if(!state.youtubeId) return;   // 読み込み待ちの間に解除された
+    if(ytPlayer && ytReady){ try{ ytPlayer.cueVideoById(state.youtubeId); setYtStatus('✅ 読み込みました。再生ボタンで再生できます'); }catch(e){} return; }
+    if(ytPlayer) return;           // 作成中（onReadyで最新のIDをcueする）
+    ytPlayer = new YT.Player('ytPlayer', {
+      width:'100%', height:'100%', videoId: state.youtubeId,
+      playerVars:{ playsinline:1, rel:0, modestbranding:1 },
+      events:{
+        onReady:()=>{
+          ytReady = true;
+          try{ if(state.youtubeId && ytPlayer.getVideoData && ytPlayer.getVideoData().video_id!==state.youtubeId) ytPlayer.cueVideoById(state.youtubeId); }catch(e){}
+          setYtStatus('✅ 読み込みました。再生ボタンで再生できます');
+          updateTimingUI();
+        },
+        onStateChange:()=>{ updateTimingUI(); },
+        onError:(e)=>{
+          const code = e && e.data;
+          if(code===101 || code===150) setYtStatus('この動画は埋め込み再生が許可されていません。音源ファイルを「音源追加」から追加してください。');
+          else if(code===100) setYtStatus('動画が見つかりません（削除・非公開の可能性）。URLを確認してください。');
+          else if(code===2) setYtStatus('URLが正しくありません。');
+          else setYtStatus('YouTubeの再生でエラーが発生しました。');
+        }
+      }
+    });
+  });
+}
+function clearYouTube(){
+  try{ if(ytPlayer && ytReady) ytPlayer.stopVideo(); }catch(e){}
+  state.youtubeId = ''; state.youtubeUrl = ''; ytLoadedId = '';
+  const inp = $('#ytUrlInput'); if(inp) inp.value = '';
+  $('#ytMini').classList.add('hidden');
+  setYtStatus('');
+  saveState();
+  updateTimingUI();
+}
+function restoreYouTubeFromState(){
+  const inp = $('#ytUrlInput');
+  if(inp && state.youtubeUrl && inp.value!==state.youtubeUrl) inp.value = state.youtubeUrl;
+  if(state.youtubeId && state.youtubeId!==ytLoadedId) loadYouTubeById(state.youtubeId);
+  if(!state.youtubeId && ytLoadedId){ $('#ytMini').classList.add('hidden'); ytLoadedId=''; }
+}
+function ytIsPlaying(){
+  try{ return !!(ytReady && ytPlayer && state.youtubeId && ytPlayer.getPlayerState && ytPlayer.getPlayerState()===1); }catch(e){ return false; }
+}
+function ytTime(){ try{ return ytPlayer.getCurrentTime(); }catch(e){ return 0; } }
+
+// Cue一覧の「音源」欄に入れるラベル（YouTubeの再生位置を使うときは「YouTube」）
+function currentAudioLabelForCue(){
+  const anyAudioPlaying = Object.values(audioTrackEls).some(t=> t.audioEl && !t.audioEl.paused && !t.audioEl.ended);
+  const videoPlaying = !!(state.rehearsalVideoSrc && !video.paused && !video.ended);
+  if(!anyAudioPlaying && !videoPlaying && ytIsPlaying()) return 'YouTube';
+  if(!anyAudioPlaying && !videoPlaying && !(state.audioSources && state.audioSources.length) && !state.rehearsalVideoSrc && ytReady && state.youtubeId) return 'YouTube';
+  return state.currentAudioLabel || '-';
+}
+
+/* ---------- Cue記録の方式 ---------- */
+function syncCueRecModeUI(){
+  $all('.cue-rec-mode').forEach(sel=>{ sel.value = state.cueRecordMode || 'now'; });
+  $all('.cue-record-btn').forEach(b=> b.classList.toggle('order-mode', state.cueRecordMode==='order'));
+}
+
+/* ---------- タイミングモード ---------- */
+function isAnyMediaPlaying(){
+  if(state.rehearsalVideoSrc && !video.paused && !video.ended) return true;
+  if(Object.values(audioTrackEls).some(t=> t.audioEl && !t.audioEl.paused && !t.audioEl.ended)) return true;
+  return ytIsPlaying();
+}
+function buildTimingHosts(){
+  $all('.timing-host').forEach(host=>{
+    host.innerHTML = `
+      <button class="timing-toggle-btn" type="button">⏱ タイミングモード</button>
+      <div class="timing-bar hidden">
+        <div class="timing-row">
+          <button class="timing-play-btn" type="button" title="再生／一時停止">▶ 再生</button>
+          <span class="timing-time">-</span>
+          <button class="timing-now-btn" type="button" title="今の再生位置を、次のCueの秒数として確定します（Enterキーでも可）">今</button>
+          <button class="timing-undo-btn" type="button">↩ 1つ戻す</button>
+        </div>
+        <div class="timing-info"></div>
+      </div>`;
+    host.querySelector('.timing-toggle-btn').addEventListener('click', ()=> setTimingMode(!timingModeOn));
+    host.querySelector('.timing-play-btn').addEventListener('click', e=>{ togglePlaybackForTiming(); e.currentTarget.blur(); });
+    host.querySelector('.timing-now-btn').addEventListener('click', e=>{ e.currentTarget.blur(); timingNow(); });
+    host.querySelector('.timing-undo-btn').addEventListener('click', e=>{ e.currentTarget.blur(); timingUndo(); });
+  });
+}
+function setTimingMode(on){
+  timingModeOn = !!on;
+  if(timingModeOn){ timingHistory = []; timingNotice = ''; }
+  renderCueTable();   // 次に確定される行の強調・案内表示を更新（内部でupdateTimingUIも呼ぶ）
+}
+function togglePlaybackForTiming(){
+  // 再生中なら一時停止
+  if(state.rehearsalVideoSrc && !video.paused && !video.ended){ video.pause(); return; }
+  const playingId = Object.keys(audioTrackEls).find(id=>{ const t = audioTrackEls[id]; return t.audioEl && !t.audioEl.paused && !t.audioEl.ended; });
+  if(playingId){ pauseTrackById(playingId); return; }
+  if(ytIsPlaying()){ try{ ytPlayer.pauseVideo(); }catch(e){} return; }
+  // 停止中なら、音源ファイル → 動画 → YouTube の順で再生する
+  if(state.audioSources && state.audioSources.length){
+    const id = (state.currentAudioTrackId && audioTrackEls[state.currentAudioTrackId]) ? state.currentAudioTrackId : state.audioSources[0].id;
+    playTrackById(id); return;
+  }
+  if(state.rehearsalVideoSrc){ video.play().catch(()=>{}); return; }
+  if(ytReady && state.youtubeId){ try{ ytPlayer.playVideo(); }catch(e){} return; }
+  alert('再生できる音源・動画・YouTubeがありません。「音源追加」「動画ファイル選択」またはYouTubeのURLで、先に用意してください。');
+}
+function timingNow(){
+  if(!timingModeOn || state.locked) return;
+  const idx = state.cues.findIndex(isPendingCue);
+  if(idx<0){ timingNotice = '秒数が未確定のCueはありません。'; updateTimingUI(); return; }
+  const t = currentTimeSource();
+  if(typeof t!=='number' || isNaN(t)){
+    alert('再生位置を取得できません。音源・動画・YouTubeのいずれかを用意して、再生してから「今」を押してください。');
+    return;
+  }
+  if(!isAnyMediaPlaying()){
+    if(!confirm(`再生が止まっています。停止中の位置（${t.toFixed(1)}秒）で、このCueの秒数を確定しますか？`)) return;
+  }
+  const cue = state.cues[idx];
+  cue.sec = t.toFixed(1);
+  cue.audio = currentAudioLabelForCue();
+  timingHistory.push(cue.id);
+  // 直前（上）のCueより早い秒数になった場合は注意を出す（並び順は変えない）
+  const prev = state.cues.slice(0, idx).reverse().find(c=>!isPendingCue(c));
+  timingNotice = (prev && parseFloat(prev.sec) > t) ? `⚠ ${idx+1}件目は、前のCueより早い秒数（${cue.sec}秒）になっています。必要なら「↩ 1つ戻す」で取り消してください。` : '';
+  try{ applyCueToStage(cue); }catch(e){ console.warn(e); }   // 確定したCueの照明をステージ画面で確認できるように反映する
+  renderCueTable();
+  saveState();
+  const nxt = document.querySelector('.tab-pane.active .cue-row-timing-next');
+  if(nxt && nxt.scrollIntoView) nxt.scrollIntoView({block:'nearest'});
+}
+function timingUndo(){
+  const id = timingHistory.pop();
+  const cue = id ? state.cues.find(c=>c.id===id) : null;
+  if(!cue){ timingNotice = '戻せるCueがありません（このモード中に確定したものだけ戻せます）。'; updateTimingUI(); return; }
+  cue.sec = '-';
+  timingNotice = '';
+  renderCueTable();
+  saveState();
+}
+function updateTimingUI(){
+  const hosts = $all('.timing-host');
+  if(!hosts.length) return;
+  const pend = pendingCues();
+  const total = state.cues.length;
+  const next = pend[0];
+  const youtubeOnly = !!(state.youtubeId && !(state.audioSources && state.audioSources.length) && !state.rehearsalVideoSrc);
+  let info;
+  if(!total) info = 'Cueがまだありません。「Cue記録」を「順番だけ記録」にして、先にCueの順番を作ってください。';
+  else if(!next) info = `✅ すべてのCue（${total}件）の秒数が確定しています。`;
+  else{
+    const n = state.cues.indexOf(next)+1;
+    const bits = [next.stage, next.bg, next.strobe && next.strobe!=='なし' ? ('ストロボ'+strobeDisplayLabel(next.strobe)) : ''].filter(Boolean).join('・');
+    const line = (next.line||'').replace(/\s+/g,' ').slice(0,26);
+    info = `次に確定するCue：${n}/${total}件目　${bits}${line ? '　「'+line+'」' : ''}　（未確定 残り${pend.length}件）`;
+  }
+  if(youtubeOnly) info += '　※YouTubeの再生位置で記録します。音源ファイルとズレる場合があるので、可能なら「音源追加」もおすすめです。';
+  if(timingNotice) info += '　' + timingNotice;
+  hosts.forEach(host=>{
+    const tg = host.querySelector('.timing-toggle-btn');
+    if(!tg) return;
+    tg.classList.toggle('active-state', timingModeOn);
+    tg.textContent = timingModeOn ? '⏱ タイミングモード終了' : '⏱ タイミングモード';
+    host.querySelector('.timing-bar').classList.toggle('hidden', !timingModeOn);
+    host.querySelector('.timing-info').textContent = info;
+  });
+}
+function tickTimingClock(){
+  if(!timingModeOn) return;
+  const t = currentTimeSource();
+  const txt = (typeof t==='number' && !isNaN(t)) ? t.toFixed(1)+'秒' : '-';
+  const playing = isAnyMediaPlaying();
+  $all('.timing-host').forEach(host=>{
+    const te = host.querySelector('.timing-time'); if(te) te.textContent = txt;
+    const pb = host.querySelector('.timing-play-btn'); if(pb) pb.textContent = playing ? '⏸ 一時停止' : '▶ 再生';
+  });
+}
+document.addEventListener('keydown', e=>{
+  if(!timingModeOn || state.locked) return;
+  if(e.key!=='Enter' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+  const el = document.activeElement;
+  const tag = el && el.tagName;
+  if(tag==='INPUT' || tag==='TEXTAREA' || tag==='SELECT' || (el && el.isContentEditable)) return;
+  e.preventDefault();
+  if(tag==='BUTTON') el.blur();
+  timingNow();
+});
+
+function initTimingAndYouTubeUI(){
+  buildTimingHosts();
+  $all('.cue-rec-mode').forEach(sel=>{
+    sel.addEventListener('change', ()=>{ state.cueRecordMode = sel.value; syncCueRecModeUI(); saveState(); });
+  });
+  $('#ytLoadBtn').addEventListener('click', ()=>{
+    const url = $('#ytUrlInput').value.trim();
+    const id = parseYouTubeId(url);
+    if(!id){ setYtStatus('YouTubeのURLを読み取れませんでした。動画ページのURLを貼り付けてください。'); return; }
+    state.youtubeUrl = url;
+    saveState();
+    loadYouTubeById(id);
+  });
+  $('#ytUrlInput').addEventListener('keydown', e=>{ if(e.key==='Enter' && !e.isComposing){ e.preventDefault(); $('#ytLoadBtn').click(); } });
+  $('#ytClearBtn').addEventListener('click', clearYouTube);
+  $('#ytMiniCloseBtn').addEventListener('click', clearYouTube);
+  // ミニプレーヤーをドラッグで移動できるようにする
+  const mini = $('#ytMini'), head = $('#ytMiniHead');
+  let drag = null;
+  head.addEventListener('pointerdown', e=>{
+    if(e.target.closest('button')) return;
+    const r = mini.getBoundingClientRect();
+    drag = {dx:e.clientX-r.left, dy:e.clientY-r.top};
+    head.setPointerCapture(e.pointerId);
+  });
+  head.addEventListener('pointermove', e=>{
+    if(!drag) return;
+    mini.style.left = Math.max(0, Math.min(window.innerWidth-60, e.clientX-drag.dx)) + 'px';
+    mini.style.top = Math.max(0, Math.min(window.innerHeight-40, e.clientY-drag.dy)) + 'px';
+    mini.style.right = 'auto'; mini.style.bottom = 'auto';
+  });
+  const endDragYt = ()=>{ drag = null; };
+  head.addEventListener('pointerup', endDragYt);
+  head.addEventListener('pointercancel', endDragYt);
+  setInterval(tickTimingClock, 250);
+  syncCueRecModeUI();
+  restoreYouTubeFromState();
+  updateTimingUI();
+}
 
 /* ---------- Cue/独自Effect一覧の内容をステージ画面へ上書き反映（要件⑤） ---------- */
 function applyCueToStage(cue){
@@ -2905,9 +3332,12 @@ function renderCueTable(){
     if(headerEl) headerEl.textContent = state.locked ? 'F' : (state.loggedIn ? 'Fader' : '順番');
 
     body.innerHTML='';
+    const nextPendingCue = timingModeOn ? state.cues.find(isPendingCue) : null;   // Ver.9.1：次に「今」で確定されるCue
     state.cues.forEach((c,idx)=>{
       const tr = document.createElement('tr');
       tr.className='cue-row';
+      if(isPendingCue(c)) tr.classList.add('cue-row-pending');
+      if(nextPendingCue && c===nextPendingCue) tr.classList.add('cue-row-timing-next');
       // 追加要望⑤：本番モードで反映済みの行はグレー表示にする
       if(state.locked && isReflected(c)) tr.classList.add('cue-row-reflected');
       // 追加要望⑨：音源再生／一時停止に連動して対応行を一時的に強調表示する（表示のみ・データは変更しない）
@@ -3011,6 +3441,7 @@ function renderCueTable(){
     });
   });
   renderInputModeTable();   // Ver.8.0：「その他＞入力モード」の表も同期する
+  if(typeof updateTimingUI==='function') updateTimingUI();   // Ver.9.1：タイミングモードの案内表示も同期する
 }
 
 /* ============================================================
@@ -3287,7 +3718,7 @@ async function importStateFromZip(file){
   alert('読み込みが完了しました。');
 }
 $('#exportJsonBtn').addEventListener('click', ()=>{
-  exportStateAsZip().catch(err=>alert('ZIP出力に失敗しました: '+err.message));
+  exportStateAsZip().then(()=>{ guideZipExported = true; }).catch(err=>alert('ZIP出力に失敗しました: '+err.message));
 });
 $('#importJsonInput').addEventListener('change', e=>{
   const file = e.target.files[0];
@@ -4358,6 +4789,7 @@ document.addEventListener('DOMContentLoaded', async ()=>{
   }
   updateLoginUI();
   updateSWDisplay();
+  initTimingAndYouTubeUI();   // Ver.9.1
   // Ver.6.0 要件8：初回訪問時（未完了/未スキップ時）は自動的にチュートリアルを開始する
   try{
     if(!localStorage.getItem(TUTORIAL_DONE_KEY)) startTutorial();

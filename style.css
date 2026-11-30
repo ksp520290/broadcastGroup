@@ -173,7 +173,7 @@ body.cast-open #versionMemoBar{margin-left:var(--cast-w-open);width:calc(100% - 
 .toolbar-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px;}
 .toolbar-row button, .toolbar-row .file-btn{font-size:12px;padding:5px 8px;border:1px solid var(--border);background:var(--bg);color:var(--fg);border-radius:6px;cursor:pointer;}
 .toolbar-row button.cue-record-btn{background:#FFD166;color:#222;border:none;font-weight:bold;}
-.gdoc-row input[type=text]{flex:1;min-width:160px;padding:4px;border:1px solid var(--border);background:var(--bg);color:var(--fg);}
+.gdoc-row input[type=text],.yt-row input[type=text]{flex:1;min-width:160px;padding:4px;border:1px solid var(--border);background:var(--bg);color:var(--fg);}
 #scriptAudioSeek{flex:1;min-width:120px;}
 #scriptAudioTime{font-size:11px;white-space:nowrap;}
 
@@ -324,8 +324,11 @@ body.locked #scriptAudioAddLabel{
 body.locked .audio-track-row input{display:inline-block !important;}
 
 @keyframes strobeFlash{0%,100%{opacity:.7}50%{opacity:0}}
-@keyframes strobeSpin{from{filter:hue-rotate(0deg);}to{filter:hue-rotate(360deg);}}
-.stage-preview.strobe-kurukuru .stage-bg-img,.stage-preview.strobe-kurukuru .stage-color-filter,.stage-preview.strobe-kurukuru .stage-color-filter2{animation:strobeSpin 1.2s linear infinite;}
+/* Ver.9.1：ストロボくるくるで選んだ色が勝手に変わってしまう不具合の修正。
+   従来は色相回転（hue-rotate）を画像と色フィルターの両方に掛けていたため、表示色が常に変化していた。
+   色相は一切変えず、明るさだけを脈動させる（色フィルターにはアニメーションを掛けない）。 */
+@keyframes strobeSpin{0%,100%{filter:brightness(1);}50%{filter:brightness(1.28);}}
+.stage-preview.strobe-kurukuru .stage-bg-img{animation:strobeSpin 1.2s linear infinite;}
 
 /* ---------- 印刷 ---------- */
 @media print{
@@ -405,3 +408,31 @@ body.locked .audio-track-row input{display:inline-block !important;}
 .sub-confirm-row{padding:2px 4px;}
 .sub-confirm-row.diff{background:rgba(255,209,102,.35);font-weight:bold;}
 #subConfirmModal{z-index:1050;}
+
+
+/* ============================================================
+   Ver.9.1：Cue記録方式／タイミングモード／YouTube／一緒に作るガイド
+   ============================================================ */
+.cue-rec-mode{font-size:12px;padding:4px 6px;border:1px solid var(--border);background:var(--bg);color:var(--fg);border-radius:6px;margin-bottom:6px;}
+.toolbar-row .cue-rec-mode{margin-bottom:0;}
+.cue-record-btn.order-mode{background:#FFE8A3;outline:2px dashed #E0A800;}
+#guideStartBtn{background:#95C68A;color:#222;font-weight:bold;}
+.timing-host{margin:6px 0;}
+.timing-toggle-btn{font-size:12px;padding:5px 10px;border:1px solid var(--border);background:var(--bg);color:var(--fg);border-radius:6px;cursor:pointer;font-weight:bold;}
+.timing-toggle-btn.active-state{background:#e74c3c;color:#fff;border-color:#e74c3c;}
+.timing-bar{margin-top:6px;padding:8px;border:2px solid #e74c3c;border-radius:8px;background:rgba(231,76,60,.08);}
+.timing-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+.timing-row button{font-size:13px;padding:6px 10px;border:1px solid var(--border);background:var(--bg);color:var(--fg);border-radius:6px;cursor:pointer;}
+.timing-row .timing-now-btn{font-size:22px;font-weight:bold;padding:8px 28px;background:#e74c3c;color:#fff;border:none;}
+.timing-time{font-size:15px;font-weight:bold;min-width:70px;text-align:center;}
+.timing-info{margin-top:6px;font-size:12px;line-height:1.5;}
+.cue-row-pending td:nth-child(2){color:#c0392b;font-weight:bold;}
+.cue-row-timing-next{outline:3px solid #e74c3c;outline-offset:-3px;background:rgba(231,76,60,.15);}
+body.locked .timing-host,body.locked .cue-record-extra,body.locked .timing-hint,body.locked .yt-row{display:none !important;}
+.yt-mini{position:fixed;right:10px;bottom:10px;width:360px;max-width:92vw;z-index:900;background:var(--panel);border:1px solid var(--border);border-radius:8px;box-shadow:0 2px 12px rgba(0,0,0,.4);overflow:hidden;}
+.yt-mini-head{display:flex;justify-content:space-between;align-items:center;padding:3px 8px;font-size:12px;font-weight:bold;background:var(--accent);color:#fff;cursor:move;touch-action:none;user-select:none;}
+.yt-mini-head button{background:transparent;border:none;color:#fff;cursor:pointer;font-size:14px;}
+.yt-mini-body{width:100%;aspect-ratio:16/9;background:#000;}
+.yt-mini-body iframe{width:100%;height:100%;display:block;}
+.tutorial-status{font-size:13px;font-weight:bold;margin:6px 0 0;padding:6px 8px;border-radius:6px;background:rgba(149,198,138,.25);}
+.tutorial-status.ng{background:rgba(255,209,102,.3);}

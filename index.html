@@ -15,6 +15,15 @@
   <div class="modal-box">
     <h2>初期設定を選択してください</h2>
 
+    <!-- Ver.9.1：今回つくるものが「歌」か「それ以外」かを選ぶ（チュートリアル後の「一緒に作る」ガイドが切り替わる） -->
+    <div class="modal-section" id="section-project-kind">
+      <p class="modal-question">設定0：今回つくるのは？（チュートリアルの後に、制作を一緒にガイドします）</p>
+      <div class="choice-row">
+        <button class="choice-btn simple" data-group="projectKind" data-value="song">🎵 歌</button>
+        <button class="choice-btn simple" data-group="projectKind" data-value="other">💃 それ以外（ダンスなど）</button>
+      </div>
+    </div>
+
     <div class="modal-section" id="section-bg-toggle">
       <p class="modal-question">設定1：背景色あり / 背景色なし</p>
       <div class="choice-row">
@@ -305,6 +314,7 @@
     <button id="tutorialCloseBtn" class="modal-close-x" title="チュートリアルを閉じる">✖️</button>
     <h3 id="tutorialStepTitle"></h3>
     <p id="tutorialStepBody" class="tutorial-step-body"></p>
+    <p id="tutorialStatus" class="tutorial-status hidden"></p>
     <div class="tutorial-progress" id="tutorialProgress"></div>
     <label class="tutorial-skip-row"><input type="checkbox" id="tutorialSkipCheckbox"> 次回から表示しない</label>
     <div class="tutorial-btn-row">
@@ -363,6 +373,7 @@
     </span>
     <!-- Ver.6.0 要件4.1：チュートリアルボタンは「初期設定」と「ログイン」ボタンの間に配置する -->
     <button id="tutorialBtn" title="チュートリアルを開始">📘 チュートリアル</button>
+    <button id="guideStartBtn" title="歌／それ以外の制作を、手順に沿って一緒に進めます">🛠 一緒に作る</button>
     <div class="login-area">
       <button id="loginBtn">ログイン</button>
       <button id="settingsMenuBtn" class="hidden">⚙ 設定</button>
@@ -420,6 +431,10 @@
           <div class="script-toolbar sticky-toolbar">
             <div class="toolbar-row">
               <button id="scriptCueBtn" class="cue-record-btn">📍 Cue記録</button>
+              <select class="cue-rec-mode cue-record-extra" title="Cue記録の方式">
+                <option value="now">今の秒数で記録</option>
+                <option value="order">順番だけ記録（秒数は後で）</option>
+              </select>
               <button id="rubyBtn">ルビ付与</button>
               <button id="tokakiBtn">ト書き行</button>
               <button id="autoMatchBtn">話者割り当て</button>
@@ -427,11 +442,19 @@
               <label class="file-btn" id="scriptAudioAddLabel">音源追加<input type="file" id="scriptAudioAddInput" accept="audio/*" multiple hidden></label>
             </div>
             <div id="audioTracksList" class="audio-tracks-list"></div>
+            <!-- Ver.9.1：YouTubeの音源を埋め込みプレーヤーで再生しながらタイミングを取る -->
+            <div class="toolbar-row yt-row">
+              <input type="text" id="ytUrlInput" placeholder="YouTubeのURLを貼り付け（再生しながらタイミングを取れます）">
+              <button id="ytLoadBtn">読込</button>
+              <button id="ytClearBtn">解除</button>
+              <span id="ytStatus" class="hint"></span>
+            </div>
             <div class="toolbar-row gdoc-row">
               <input type="text" id="gdocUrlInput" placeholder="GoogleドキュメントのURLを貼り付けて自動同期(Web公開設定にしてください)">
               <button id="gdocSyncBtn">同期</button>
               <span id="gdocStatus" class="hint"></span>
             </div>
+            <div class="timing-host"></div>
           </div>
           <div id="scriptEditor" contenteditable="true" class="script-editor"></div>
           <p class="hint">※ セリフ冒頭「話者名：」形式で自動マッチング。複数話者は「うさぎ、かめ：」「うさぎ・かめ：」「うさぎ/かめ：」のように区切ってください。</p>
@@ -450,7 +473,12 @@
       <div class="game-mode-flex">
         <div class="game-primary">
           <button id="videoCueBtn" class="cue-record-btn">📍 Cue記録</button>
-          <label class="file-btn">動画ファイル選択<input type="file" id="videoInput" accept="video/*" hidden></label>
+          <select class="cue-rec-mode cue-record-extra" title="Cue記録の方式">
+            <option value="now">今の秒数で記録</option>
+            <option value="order">順番だけ記録（秒数は後で）</option>
+          </select>
+          <label class="file-btn" id="videoFileLabel">動画ファイル選択<input type="file" id="videoInput" accept="video/*" hidden></label>
+          <div class="timing-host"></div>
           <video id="rehearsalVideo" controls></video>
           <div class="cue-capture-row">
             <span id="currentVideoTime">0.0秒</span>
@@ -469,7 +497,13 @@
     <div id="tab-cue" class="tab-pane">
       <div class="cue-capture-row">
         <button id="cueTabAddBtn" class="cue-record-btn">📍 Cue記録</button>
+        <select class="cue-rec-mode cue-record-extra" title="Cue記録の方式">
+          <option value="now">今の秒数で記録</option>
+          <option value="order">順番だけ記録（秒数は後で）</option>
+        </select>
       </div>
+      <div class="timing-host"></div>
+      <p class="hint timing-hint">「Cue記録」を「順番だけ記録」にして先にCueの順番を作っておき、「⏱ タイミングモード」を押すと出てくる「今」ボタンで、上から順に秒数を確定できます（Enterキーでも押せます）。</p>
       <div class="cue-table-wrap"><table class="cue-table cue-main-table">
         <thead><tr><th id="faderHeader_cue">Fader</th><th>秒数</th><th>音源</th><th>セリフ</th><th>舞台</th><th>背景</th><th>Effect</th><th>ストロボ</th><th>フェード</th><th>反映</th><th></th></tr></thead>
         <tbody id="cueTableBody_cue"></tbody>
@@ -532,6 +566,12 @@
   </section>
 
 </main>
+
+<!-- ==================== Ver.9.1：YouTube ミニプレーヤー（どのタブでも見える・ドラッグで移動） ==================== -->
+<div id="ytMini" class="yt-mini hidden">
+  <div class="yt-mini-head" id="ytMiniHead"><span>▶ YouTube（ドラッグで移動）</span><button id="ytMiniCloseBtn" title="YouTubeを解除">✕</button></div>
+  <div class="yt-mini-body"><div id="ytPlayer"></div></div>
+</div>
 
 <footer id="printFooter">
   <div class="print-area-wrapper" id="printArea"></div>
