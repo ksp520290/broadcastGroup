@@ -48,7 +48,7 @@ const STAGE_FOLDER = {anten:'暗転', zensyou:'全照', hansyou:'半照'};
 // Ver.8.0：「ストロボ独立」を復活（画像は img/[舞台]/ストロボ独立/[色].png を参照）。Cue一覧上の表記は Effect2
 const STROBE_FOLDER = {none:'ストロボ✖', static:'ストロボ静止', kurukuru:'ストロボくるくる', independent:'ストロボ独立'};
 const STROBE_LABEL_CUE = {static:'◯', kurukuru:'Effect1', independent:'Effect2', none:'なし'};
-const STROBE_BTN_LABEL = {static:'ストロボ静止', kurukuru:'ストロボくるくｒ', independent:'ストロボ独立', none:'ストロボ✖️'};
+const STROBE_BTN_LABEL = {static:'ストロボ静止', kurukuru:'ストロボくるくる', independent:'ストロボ独立', none:'ストロボ✖️'};
 const EXISTING_STROBE_CYCLE = ['static','kurukuru','independent','none'];
 const ORIGINAL_STROBE_CYCLE = ['none','static','kurukuru','independent'];
 // Ver.7.0 要件5：「ストロボ静止」は img/[舞台]/ストロボ静止/[色].png の色別ファイルを
@@ -60,7 +60,7 @@ const STROBE_SINGLE_FILE = {kurukuru:'くるくる.png'};
 const COLOR_FILE_NAME = {'黄色':'黄'};
 function colorFileName(name){ return COLOR_FILE_NAME[name] || name; }
 // 要件⑥：ラベル名称変更（内部キー既存/独自はそのまま、表示名のみ変更）
-const EFFECT_SUBMODE_LABEL = {none:'Effect', existing:'ミラーボール', original:'照明職人用'};
+const EFFECT_SUBMODE_LABEL = {none:'Effect', existing:'Effect', original:'照明職人用'};
 const FADE_CYCLE = ['none','in','out'];
 const FADE_LABEL = {none:'フェードなし', in:'フェードイン', out:'フェードアウト'};
 // 要件⑦：Cue一覧のFader列に割り当てる循環（1→2→…→9→0→1…）
@@ -723,7 +723,7 @@ function buildGeneralTutorialSteps(){
   }else if(bgOn && effType==='existing'){
     steps.push({label:'3-2', title:'ステージ画面の説明', body:'背景色の切り替えはステージ画面下の８色から選択が可能で、「Effect」を押すことで背景がミラーボールのようにくるくる回ります。また、「ストロボ」を押すことでストロボの点灯方法を切り替えることが可能です。', target:'#stageColorSection'});
   }else if(bgOn && effType==='original'){
-    steps.push({label:'3-2', title:'ステージ画面の説明', body:'背景色の切り替えはステージ画面下の８色から選択が可能で、「Effect」を押し「ミラーボール」に切り替えることで背景がミラーボールのようにくるくる回ります。また、「ストロボ」を押すことでストロボの点灯方法を切り替えることが可能です。', target:'#stageColorSection'});
+    steps.push({label:'3-2', title:'ステージ画面の説明', body:'背景色の切り替えはステージ画面下の８色から選択が可能で、「Effect」を押すことで背景がミラーボールのようにくるくる回ります。また、「ストロボ」を押すことでストロボの点灯方法を切り替えることが可能です。', target:'#stageColorSection'});
     steps.push({label:'3-3', title:'ステージ画面の説明', body:'「ミラーボール」を再度押し、「照明職人用」となった場合、背景の高速切り替えが可能になります。まず、これまでのステップ3-1・3-2に従って画面上に自分の求める舞台を表示した後、「保存」を押すと画面左部の「照明職人用」タブに表示され、一時保存されます。その後、「台本」「動画」「Cue」タブのいずれかの「Cue記録」を押すことで独自のEffectを作成し照明を高速切り替えできるようになります。また、「テスト」を押すことで指定されたNo.のEffectを確認することが可能です。', target:'#customfxTabBtn'});
   }
 
@@ -2576,7 +2576,7 @@ function updateStagePreviewMedia(){
     const strobeKey = currentStrobeKey();
     const strobeFolder = STROBE_FOLDER[strobeKey];
     const colorName = currentColorName();
-    // 追加要望⑬：Effectが「ミラーボール」の場合は通常の画像(.png)ではなく、
+    // 追加要望⑬：EffectがONの場合は通常の画像(.png)ではなく、
     // 同じテンプレ名に「chs」を付けた動画(.mp4)ファイルを参照する（例：赤 → 赤chs.mp4）
     const ext = useVideo ? 'mp4' : 'png';
     // 要件③：ストロボ静止／ストロボくるくるは色別ファイルを使わず単一ファイルを参照し、
