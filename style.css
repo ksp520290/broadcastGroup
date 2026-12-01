@@ -329,6 +329,10 @@ body.locked .audio-track-row input{display:inline-block !important;}
    色相は一切変えず、明るさだけを脈動させる（色フィルターにはアニメーションを掛けない）。 */
 @keyframes strobeSpin{0%,100%{filter:brightness(1);}50%{filter:brightness(1.28);}}
 .stage-preview.strobe-kurukuru .stage-bg-img{animation:strobeSpin 1.2s linear infinite;}
+/* Ver.9.2：Effectがオフでも「ストロボ独立」「ストロボくるくる」が必ず見えるようにするための代替表示。
+   専用の画像・動画が未配置のとき、ストロボ静止／ストロボ✖の画像を点滅させて代わりに表示する */
+@keyframes strobeBlink{0%,49%{filter:brightness(1.35);}50%,100%{filter:brightness(.35);}}
+.stage-preview.strobe-blink .stage-bg-img{animation:strobeBlink .3s linear infinite;}
 
 /* ---------- 印刷 ---------- */
 @media print{
@@ -348,7 +352,7 @@ body.locked .audio-track-row input{display:inline-block !important;}
 .voice-settings-value{align-self:flex-end;font-size:12px;font-weight:normal;opacity:.7;}
 
 /* ---------- Ver.6.0 要件8：チュートリアルモーダル ---------- */
-.tutorial-step-body{line-height:1.7;font-size:14px;min-height:80px;}
+.tutorial-step-body{line-height:1.7;font-size:14px;min-height:80px;white-space:pre-line;}
 .tutorial-progress{text-align:center;letter-spacing:4px;font-size:10px;margin:8px 0 14px;opacity:.6;}
 .tutorial-skip-row{display:flex;align-items:center;gap:6px;font-size:12px;margin-bottom:10px;}
 .tutorial-btn-row{display:flex;gap:8px;}
@@ -416,7 +420,6 @@ body.locked .audio-track-row input{display:inline-block !important;}
 .cue-rec-mode{font-size:12px;padding:4px 6px;border:1px solid var(--border);background:var(--bg);color:var(--fg);border-radius:6px;margin-bottom:6px;}
 .toolbar-row .cue-rec-mode{margin-bottom:0;}
 .cue-record-btn.order-mode{background:#FFE8A3;outline:2px dashed #E0A800;}
-#guideStartBtn{background:#95C68A;color:#222;font-weight:bold;}
 .timing-host{margin:6px 0;}
 .timing-toggle-btn{font-size:12px;padding:5px 10px;border:1px solid var(--border);background:var(--bg);color:var(--fg);border-radius:6px;cursor:pointer;font-weight:bold;}
 .timing-toggle-btn.active-state{background:#e74c3c;color:#fff;border-color:#e74c3c;}

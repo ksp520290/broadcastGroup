@@ -15,12 +15,12 @@
   <div class="modal-box">
     <h2>初期設定を選択してください</h2>
 
-    <!-- Ver.9.1：今回つくるものが「歌」か「それ以外」かを選ぶ（チュートリアル後の「一緒に作る」ガイドが切り替わる） -->
+    <!-- 台本の有無（チュートリアルのページ3以降の案内が切り替わる） -->
     <div class="modal-section" id="section-project-kind">
-      <p class="modal-question">設定0：今回つくるのは？（チュートリアルの後に、制作を一緒にガイドします）</p>
+      <p class="modal-question">設定0：台本はありますか？（チュートリアルの案内が変わります）</p>
       <div class="choice-row">
-        <button class="choice-btn simple" data-group="projectKind" data-value="song">🎵 歌</button>
-        <button class="choice-btn simple" data-group="projectKind" data-value="other">💃 それ以外（ダンスなど）</button>
+        <button class="choice-btn simple" data-group="projectKind" data-value="song">📜 台本あり（歌・演劇など）</button>
+        <button class="choice-btn simple" data-group="projectKind" data-value="other">💃 台本なし（ダンス・楽器演奏など）</button>
       </div>
     </div>
 
@@ -373,7 +373,6 @@
     </span>
     <!-- Ver.6.0 要件4.1：チュートリアルボタンは「初期設定」と「ログイン」ボタンの間に配置する -->
     <button id="tutorialBtn" title="チュートリアルを開始">📘 チュートリアル</button>
-    <button id="guideStartBtn" title="歌／それ以外の制作を、手順に沿って一緒に進めます">🛠 一緒に作る</button>
     <div class="login-area">
       <button id="loginBtn">ログイン</button>
       <button id="settingsMenuBtn" class="hidden">⚙ 設定</button>

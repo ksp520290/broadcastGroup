@@ -193,7 +193,7 @@ let state = {
   gameMode:null,
   // 追加要望⑫：判定結果ログ（リザルト画面用）{cueId,kind,target,actual,diff,pass}
   gameTimingLog:[],
-  // Ver.9.1：今回つくるもの（'song'=歌 | 'other'=それ以外）。初期設定で選び、「一緒に作る」ガイドが切り替わる
+  // 今回つくるもの（'song'=台本あり（歌・演劇など） | 'other'=台本なし（ダンス・楽器演奏など））。初期設定で選び、チュートリアルのページ3以降が切り替わる
   projectKind:null,
   // Ver.9.1：Cue記録の方式（'now'=今の秒数で記録 | 'order'=順番だけ記録し、秒数は「今」ボタンで後から確定）
   cueRecordMode:'now',
@@ -709,34 +709,101 @@ const MEMBER_TUTORIAL_DONE_KEY = 'stagePlanner_memberTutorial_done';
 // 通常どおりクリックできる（画面遷移が起きても説明ダイアログは維持し、「次へ」でのみ次のステップへ進む）。
 // Ver.8.1 §8-1：初期設定（背景色あり/なし・Effectの種類）に応じてステップを動的に組み立てる
 function buildGeneralTutorialSteps(){
+  // Ver.9.2：「一緒に作る」ガイドを基本チュートリアルへ統合（全7ページ）。
+  //  初期設定の「台本あり／台本なし」（state.projectKind：'song'=台本あり／'other'=台本なし）でページ3以降が分岐する。
+  //  各ステップで必要なタブへ自動で切り替え、操作する場所を黄色い枠で示し、できたら ☑ を表示する。
+  const hasScript = state.projectKind!=='other';          // 未選択のときは「台本あり」として案内する
   const bgOn = state.bgColorMode==='on';
-  const effType = bgOn ? state.effectType : null; // 'none' | 'existing' | 'original' | null
-
+  const effType = bgOn ? state.effectType : null;          // 'none' | 'existing' | 'original' | null
+  const recTab = hasScript ? 'script' : 'video';
+  const cueBtn = hasScript ? '#scriptCueBtn' : '#videoCueBtn';
   const steps = [];
-  steps.push({label:'1', title:'ようこそ！', body:'このチュートリアルでは「舞台演出プランナー」の基本的な使い方をご案内します。「次へ」で進み、「戻る」でひとつ前の説明に戻れます。黄色い枠の部分は、実際にクリックして操作を試すこともできます。', target:null});
-  steps.push({label:'2', title:'初期設定', body:'右上の「初期設定」ボタンから、今回つくるのが「歌」か「それ以外（ダンスなど）」か、背景色の有無、Effect（高速切り替え演出）の種類を選び直せます。まずはここで、お使いの舞台に合わせた設定を選びましょう。「歌」か「それ以外」かによって、このチュートリアルのあとに始まる「一緒に作る」ガイドが変わります。', target:'#reopenInitBtn'});
+  const add = (g, title, body, o)=> steps.push(Object.assign({g, title, body, target:null}, o||{}));
 
-  // Ver.8.1 §8-3：ステージ画面の説明（3-1〜3-3）
-  steps.push({label:'3-1', title:'ステージ画面の説明', body:'暗転・全照・半照、のボタンによる明るさの切り替え、フェードイン、フェードアウトの設定、「配置アイテム」により画像を画面上に表示することが可能です。', target:'#stageArea'});
-  if(bgOn && effType==='none'){
-    steps.push({label:'3-2', title:'ステージ画面の説明', body:'背景色の切り替えはステージ画面下の８色から選択が可能で、「ストロボ」を押すことでストロボを点灯させることが可能です。', target:'#stageColorSection'});
-  }else if(bgOn && effType==='existing'){
-    steps.push({label:'3-2', title:'ステージ画面の説明', body:'背景色の切り替えはステージ画面下の８色から選択が可能で、「Effect」を押すことで背景がミラーボールのようにくるくる回ります。また、「ストロボ」を押すことでストロボの点灯方法を切り替えることが可能です。', target:'#stageColorSection'});
-  }else if(bgOn && effType==='original'){
-    steps.push({label:'3-2', title:'ステージ画面の説明', body:'背景色の切り替えはステージ画面下の８色から選択が可能で、「Effect」を押すことで背景がミラーボールのようにくるくる回ります。また、「ストロボ」を押すことでストロボの点灯方法を切り替えることが可能です。', target:'#stageColorSection'});
-    steps.push({label:'3-3', title:'ステージ画面の説明', body:'「ミラーボール」を再度押し、「照明職人用」となった場合、背景の高速切り替えが可能になります。まず、これまでのステップ3-1・3-2に従って画面上に自分の求める舞台を表示した後、「保存」を押すと画面左部の「照明職人用」タブに表示され、一時保存されます。その後、「台本」「動画」「Cue」タブのいずれかの「Cue記録」を押すことで独自のEffectを作成し照明を高速切り替えできるようになります。また、「テスト」を押すことで指定されたNo.のEffectを確認することが可能です。', target:'#customfxTabBtn'});
+  add(1, 'ようこそ！',
+    'このチュートリアルではこのサイトの基本的な使い方を説明していきます。「次へ」で進み、「戻る」で前の説明に戻れます。黄色い枠の部分は実際にクリックして試すことができます。各ステップでできたら☑になります。また、✖でいつでも中断でき、右上の「📘チュートリアル」から再開できます。');
+  add(2, '初期設定',
+    '右上の「初期設定」ボタンから台本や背景色の有無、Effectの種類を選び直せます。歌や演劇の場合は台本あり、ダンスや楽器演奏などの場合は台本なし、を選択してください。',
+    {target:'#reopenInitBtn',
+     check:()=>guideCheck(!!state.projectKind, '初期設定を選びました', 'まだ「台本あり／台本なし」が選ばれていません')});
+
+  if(hasScript){
+    add(3, '画面の説明',
+      '画面左の「配役」パネルを開くと、登場人物・役者名・マイク・読み上げ音声・配役カラーを登録できます。パネルは開閉でき、閉じているときは小さくなっています。',
+      {target:'#castPanelToggle',
+       check:()=>guideCheck($('#castPanel').classList.contains('open'), '配役パネルを開きました', '配役パネルはまだ閉じています（開かなくても「次へ」でOK）')});
+    add(3, '台本タブ',
+      '「台本」タブに台本や歌詞を貼り付けてください。台本の場合、「話者名：セリフ」の形式で入力されていると自動的に配役と紐づけられます。「ここで照明を切り替えたい」という行を選ぶときに使います。',
+      {target:'#scriptEditor', onEnter:()=>guideSwitchTab('script'),
+       check:()=>guideCheck((scriptEditor.textContent||'').trim().length>=10, '台本・歌詞が貼り付けられています', '台本がまだ空です')});
+    add(3, '音源の追加',
+      'YouTube：曲のYouTubeのURLを貼って「読込」を押すと、画面の右下にプレーヤーが出て、再生することができます。\n音源追加：本番で流す音源ファイル（mp3やm4a）があれば、「音源追加」から追加してください。\n⚠本番では音源ファイルとYouTubeの音源を同時に再生することはできません。',
+      {target:'#ytUrlInput', onEnter:()=>guideSwitchTab('script'),
+       check:()=>{
+         const n = (state.audioSources||[]).length;
+         if(n>0) return guideCheck(true, `音源ファイルを ${n} 件追加しました`, '');
+         return guideCheck(!!state.youtubeId, 'YouTubeを読み込みました', '音源はまだありません（どちらも使わない場合は「次へ」でOK）');
+       }});
+  }else{
+    add(3, '画面の説明',
+      '「動画」タブでリハーサル動画を読み込み、再生することができます。動画が複数ある場合、１つしか再生することができないため、動画の結合等で動画を１つにまとめてください。',
+      {target:'#videoFileLabel', onEnter:()=>guideSwitchTab('video'),
+       check:()=>guideCheck(!!state.rehearsalVideoSrc, '動画を読み込みました', '動画はまだ選ばれていません')});
+    add(3, '画面の説明',
+      '「Cue」タブの「反映」でこれまでの照明のイメージを確認することができます。',
+      {target:'.tab-btn[data-tab="cue"]',
+       check:()=>{ const b=document.querySelector('.tab-btn[data-tab="cue"]'); return guideCheck(b && b.classList.contains('active'), 'Cueタブを開きました', 'Cueタブをクリックしてみましょう'); }});
   }
 
-  steps.push({label:'4', title:'配役パネル', body:'画面左の「👥 配役」パネルを開くと、登場人物・役者名・マイク・読み上げ音声・配役カラーを登録できます。パネルは開閉でき、閉じているときは省スペース表示になります。', target:'#castPanelToggle'});
-  steps.push({label:'5', title:'台本タブ', body:'「台本」タブに台本本文を貼り付け、「話者割り当て」で「話者名：セリフ」の形式から自動的に配役と紐づけます。「音源追加」で本番の音源のタイミングを細かく設定できます。', target:'.tab-btn[data-tab="script"]'});
-  steps.push({label:'6', title:'動画タブ', body:'「動画」タブでリハーサル動画を読み込み、再生しながら「📍 Cue記録」を押すと、その時点の動画の秒数でCueを記録できます。', target:'.tab-btn[data-tab="video"]'});
-  steps.push({label:'7', title:'Cue記録', body:'黄色い「📍 Cue記録」ボタンで、その時点の秒数・セリフ・舞台・背景・Effect・ストロボ・フェードなどをCue一覧に記録します。横のメニューを「順番だけ記録」にすると、秒数は空欄（-）のまま順番だけを先に作っておけます（秒数は後で「今」ボタンで確定）。記録後は各Cueの「反映」ボタンでいつでも呼び出せます。', target:'#scriptCueBtn'});
-  steps.push({label:'8', title:'Cueタブ', body:'「Cue」タブでは、記録したCueを一覧で確認・編集できます。「反映」でその時点の照明状態を呼び出し、「✕」で削除できます。「⏱ タイミングモード」を押すと「今」ボタンが現れ、再生に合わせて押すだけで、上から順にCueの秒数を確定できます。', target:'.tab-btn[data-tab="cue"]'});
-  steps.push({label:'9', title:'保存・出力', body:'「ZIP出力」でプロジェクト全体（音源・動画・画像を含む）を1つのZIPファイルとして保存し、「ZIP読込」でいつでも復元できます。また、放送班には完成した後に出力されたzipファイルを渡してください。期限が守られないと準備が間に合わずせっかく作成してもらった案が”実現できない”場合があるので、期限は絶対守ってください。お互いのために。', target:'#exportJsonBtn'});
-  const guideNote = state.projectKind
-    ? (state.projectKind==='song' ? '続けて、「歌」の照明づくりを一緒に進めるガイドが始まります。' : '続けて、「それ以外」の照明づくりを一緒に進めるガイドが始まります。')
-    : '右上の「🛠 一緒に作る」ボタンから、制作を一緒に進めるガイドを始められます（先に「初期設定」で「歌」か「それ以外」を選んでください）。';
-  steps.push({label:'10', title:'準備完了です！', body:'以上で基本操作の説明は終わりです。「チュートリアル」ボタンからいつでもこの説明を再度呼び出せます。' + guideNote, target:null});
+  add(4, '照明のイメージを作る',
+    '「Cue記録」の横のメニューを「順番だけ記録（秒数は後で）」にしてください。この方式では、再生位置ではなく「順番」を先に決めておき、タイミングは後で指定します。',
+    {target:`#tab-${recTab} .cue-rec-mode`, onEnter:()=>guideSwitchTab(recTab),
+     check:()=>guideCheck(state.cueRecordMode==='order', '「順番だけ記録」になっています', '「順番だけ記録（秒数は後で）」を選んでください')});
+  add(4, '照明のイメージを作る',
+    '暗転・全照・半照、のボタンによる明るさの切り替え、フェードイン、フェードアウトの設定、「配置アイテム」により画像をステージ上に追加できます。',
+    {target:'#stageArea', onEnter:()=>guideSwitchTab(recTab),
+     check:()=>guideCheck(state.stageState!=='zensyou' || state.fadeMode!=='none' || (state.stageItems||[]).length>0, 'ステージを操作しました', '明るさ・フェード・配置アイテムのどれかを試してみましょう')});
+  if(bgOn){
+    const effText = (effType==='none')
+      ? '背景色は以下の８色から選択が可能です。「ストロボ」を押すとストロボが点灯し、より盛り上げる事ができます。'
+      : '背景色は以下の８色から選択が可能です。「Effect」や「ストロボ」を押すと照明がくるくる回り、より盛り上げる事ができます。';
+    add(4, '照明のイメージを作る', effText,
+      {target:'#stageColorSection', onEnter:()=>guideSwitchTab(recTab),
+       check:()=>guideCheck(state.activeColorIndex!=null, '背景色を選びました', '背景色を1つ選んでみましょう')});
+  }
+  if(effType==='original'){
+    add(4, '照明のイメージを作る',
+      'ステップ4-1〜4-3に従ってステージ上にイメージを再現した後、「保存」を押すと画面左側の「照明職人用」タブに表示され、一時保存されます。その後、「台本」「動画」「Cue」タブのいずれかの「Cue記録」を押すことで独自のEffectを作成し、照明を高速で切り替えできるようになります。また、「テスト」を押すことで指定されたNo.のEffectを確認する事が可能です。',
+      {target:'#cfxSaveBtn', onEnter:()=>guideSwitchTab(recTab),
+       check:()=>guideCheck((state.customEffects||[]).length>0, '照明職人用に保存しました', 'まだ保存されていません（Effectが「照明職人用」のとき、「保存」で一時保存できます）')});
+  }
+
+  add(5, 'タイミングを指定する',
+    hasScript
+      ? '台本や歌詞がある場合、切り替えてほしいタイミングを選択して黄色い「📍Cue記録」を押してください。この時点では秒数は「-」（未確定）のままで大丈夫です。\n*照明を選ぶ→歌詞を選んでCue記録*を演出の最後までシーンの数だけ繰り返してください。'
+      : '台本がない場合、*照明を選ぶ→Cue記録*を演出の最後までシーンの数だけ繰り返してください。この時点では秒数は「-」（未確定）のままで大丈夫です。',
+    {target:cueBtn, onEnter:()=>guideSwitchTab(recTab),
+     check:()=>guideCheck(state.cues.length>=1, `Cueを ${state.cues.length} 件記録しました（続けて追加できます）`, 'まだCueがありません')});
+  add(5, 'タイミングを指定する',
+    '「Cue」タブの「⏱️タイミングモード」を押すと「今」ボタンが現れます。先に音源や動画を再生しておき、タイミングを切り替えたい場所で「今」を押すと、Cue一覧の上から順に、その時点の秒数が確定します。押し間違えたら「↩1つ戻す」で戻せます。すべてのCueの秒数が確定したら完了です。',
+    {target:'#tab-cue .timing-toggle-btn', onEnter:()=>guideSwitchTab('cue'),
+     check:()=>{
+       const total = state.cues.length, pend = pendingCues().length;
+       if(!total) return guideCheck(false, '', 'まだCueがありません。前のステップで「Cue記録」をしてください');
+       return guideCheck(pend===0, `すべてのCue（${total}件）の秒数が確定しました！`, `秒数が未確定のCueが残り ${pend} 件あります`);
+     }});
+
+  add(6, '保存・出力',
+    '「ZIP出力」でプロジェクト全体（音源・動画・画像を含む）を１つのZIPファイルとして保存できます。そのファイルを共有したうえで、「ZIP読込」でいつでも復元でき、別の端末でも作業をすることができます。\n⚠放送班には完成した後に出力されたzipファイルを渡してください。期限が守られないと準備が間に合わずせっかく作成してもらった案が”実現できない”場合があるので、期限は絶対に守って下さい。お互いのために。',
+    {target:'#exportJsonBtn',
+     check:()=>guideCheck(guideZipExported, 'ZIPを出力しました', 'まだZIPを出力していません')});
+  add(7, '準備完了です！',
+    'おつかれさまでした、以上で説明は終わりです。「チュートリアル」ボタンからいつでもこの説明を再度呼び出せます。\n⚠再度になりますが、出力したZipファイルを放送班の担当者に『期日までに』渡してください。また、音源ファイルを追加していない場合はその旨も担当者に伝えてください。');
+
+  // ラベル（ページ番号）を自動採番：同じページ内に複数ステップがあるときは「3-1」「3-2」…、1つだけなら「3」
+  const cnt = {}; steps.forEach(st=>{ cnt[st.g] = (cnt[st.g]||0)+1; });
+  const seen = {};
+  steps.forEach(st=>{ seen[st.g] = (seen[st.g]||0)+1; st.label = cnt[st.g]>1 ? `${st.g}-${seen[st.g]}` : String(st.g); });
   return steps;
 }
 // 追加要望①-A：ログイン成功時チュートリアル「班員の方へ」
@@ -775,89 +842,19 @@ function buildOtherTutorialSteps(){
   return steps;
 }
 // ============================================================
-// Ver.9.1：「一緒に作る」ガイド（歌／それ以外）。既存チュートリアルと同じ1つの共有モーダルを使い回す。
-//  ・各ステップで必要なタブへ自動で切り替え、操作する場所を黄色い枠で示す
-//  ・できたかどうかを自動で判定し、モーダル内に ✅ / ⬜ で表示する（「次へ」は常に押せる）
+// Ver.9.2：チュートリアル内の「できたかどうか」判定（☑／☐）で使う共通ヘルパー
+//  （Ver.9.1の「一緒に作る」ガイドは基本チュートリアルへ統合したため、独立したガイド種別は廃止）
 // ============================================================
-let guideZipExported = false;   // ZIP出力ボタンが押され、出力が完了したか（ガイド内の判定用・保存しない）
+let guideZipExported = false;   // ZIP出力ボタンが押され、出力が完了したか（判定用・保存しない）
 function guideSwitchTab(name){
   const b = document.querySelector(`.tab-btn[data-tab="${name}"]`);
   if(b && !b.classList.contains('active')) b.click();
 }
-function guideSetOrderMode(){
-  state.cueRecordMode = 'order';
-  if(typeof syncCueRecModeUI==='function') syncCueRecModeUI();
-  saveState();
-}
 function guideCheck(ok, okText, ngText){ return {ok:!!ok, text: ok ? okText : ngText}; }
-const GUIDE_DEADLINE_BODY = '出力したZIPファイルを、放送班の担当者に『期日までに』渡してください。本番の3日前までにはもらっておかないと、準備が間に合わない場合があります。それより遅くなった場合は、失敗したり一部反映されない部分が出たりすることがあるので、あらかじめご了承ください。';
-function guideTimingStep(extra){
-  return {title:'④ タイミングを「今」で確定', target:'#tab-cue .timing-toggle-btn', onEnter:()=>guideSwitchTab('cue'),
-    body:'「Cue」タブの「⏱ タイミングモード」を押すと、「今」ボタンが現れます。' + extra + 'タイミングを切り替えたい場所で「今」を押すと、Cue一覧の上から順に、その時点の秒数が確定します（Enterキーでも押せます）。押し間違えたら「↩ 1つ戻す」で戻せます。すべてのCueの秒数が確定したら完了です。',
-    check:()=>{
-      const total = state.cues.length, pend = pendingCues().length;
-      if(!total) return guideCheck(false,'','まだCueがありません。前のステップで「Cue記録」をしてください');
-      return guideCheck(pend===0, `すべてのCue（${total}件）の秒数が確定しました！`, `秒数が未確定のCueが残り ${pend} 件あります`);
-    }};
-}
-function buildGuideSongSteps(){
-  return [
-    {title:'一緒に作ろう（歌）', target:null,
-     body:'ここからは、歌に合わせた照明づくりを一緒に進めます。流れは ①歌詞を台本に貼る ②音源を用意する ③各シーンの照明イメージを作る ④Cueタブで「今」ボタンを押してタイミング確定 ⑤ZIP出力 ⑥放送班へ提出 の6つです。各ステップで画面を自動で切り替え、できたかどうかも ✅ で教えます。✖でいつでも中断でき、右上の「🛠 一緒に作る」から再開できます。'},
-    {title:'① 歌詞を台本に貼り付ける', target:'#scriptEditor', onEnter:()=>guideSwitchTab('script'),
-     body:'歌詞をインターネットなどで調べて、「台本」タブの入力欄にそのまま貼り付けてください。歌詞は、あとで「ここで照明を切り替えたい」という行を選ぶときに使います。',
-     check:()=>guideCheck((scriptEditor.textContent||'').trim().length>=10,'歌詞が貼り付けられています','台本がまだ空です')},
-    {title:'② 音源を用意する（A：YouTube）', target:'#ytUrlInput', onEnter:()=>guideSwitchTab('script'),
-     body:'曲のYouTubeのURLを貼って「読込」を押すと、画面の右下にプレーヤーが出て、再生しながらタイミングを取れます。ただし、①このアプリはYouTubeの音源をダウンロードすることはできません。②YouTubeの再生位置は、本番で使う音源ファイルと数秒ズレることがあります。③ZIPにはYouTubeの音は入りません。そのため、できれば次の（B）の音源ファイルも用意してください。',
-     check:()=>guideCheck(!!state.youtubeId,'YouTubeを読み込みました','YouTubeはまだ読み込んでいません（使わない場合は「次へ」でOK）')},
-    {title:'② 音源を用意する（B：音源ファイル・おすすめ）', target:'#scriptAudioAddLabel', onEnter:()=>guideSwitchTab('script'),
-     body:'本番で流す音源ファイル（mp3など）があれば、「音源追加」から追加してください。音源ファイルを追加すると、ZIPにも音源が入るので、放送班の側でもタイミングがズレません。音源は、購入・配信サービスなどで正規に入手したものや、使用が許可されているものを使い、YouTubeの音源をファイルにする場合も、著作権や利用規約、学校行事での利用ルールを必ず確認してください。YouTubeと音源ファイルの両方を入れた場合は、音源ファイルの再生位置が優先されます。',
-     check:()=>guideCheck(state.audioSources && state.audioSources.length>0, `音源を ${state.audioSources.length} 件追加しました`, '音源ファイルはまだ追加されていません')},
-    {title:'③ 照明のイメージを作る（1/3）方式を選ぶ', target:'#tab-script .cue-rec-mode', onEnter:()=>{ guideSwitchTab('script'); guideSetOrderMode(); },
-     body:'「Cue記録」の横のメニューを「順番だけ記録（秒数は後で）」にしました（自動で切り替えました）。この方式では、再生位置ではなく「順番」だけを先に決めておき、秒数は④の「今」ボタンであとから確定します。',
-     check:()=>guideCheck(state.cueRecordMode==='order','「順番だけ記録」になっています','「順番だけ記録」に切り替えてください')},
-    {title:'③ 照明のイメージを作る（2/3）照明を選ぶ', target:'#stageArea', onEnter:()=>guideSwitchTab('script'),
-     body:'1つ目のシーンの照明を作ります。ステージ画面で「暗転／全照／半照」、背景色、ストロボ、フェードなどを選んで、イメージどおりの見た目にしてください。'},
-    {title:'③ 照明のイメージを作る（3/3）歌詞を選んでCue記録', target:'#scriptCueBtn', onEnter:()=>guideSwitchTab('script'),
-     body:'台本の歌詞のうち、いま作った照明に切り替えてほしい行をドラッグで選択して、黄色い「📍 Cue記録」を押してください。この時点では秒数は「-」（未確定）のままで大丈夫です。「照明を選ぶ → 歌詞を選んでCue記録」を、曲の最後まで、シーンの数だけ繰り返してください。',
-     check:()=>guideCheck(state.cues.length>=1, `Cueを ${state.cues.length} 件記録しました（続けて追加できます）`, 'まだCueがありません')},
-    guideTimingStep('先に曲を再生しておき（YouTubeなら右下のプレーヤー、音源ファイルなら「台本」タブの音源の▶、バーの「▶ 再生」ボタンでも再生できます）、'),
-    {title:'⑤ ZIP出力', target:'#exportJsonBtn',
-     body:'画面右上の「ZIP出力」を押して、台本・Cue・音源などをまとめたZIPファイルを保存してください。',
-     check:()=>guideCheck(guideZipExported,'ZIPを出力しました','まだZIPを出力していません')},
-    {title:'⑥ 放送班の担当者に渡す', target:null,
-     body:GUIDE_DEADLINE_BODY + 'YouTubeだけを使い、音源ファイルを追加していない場合は、その旨も担当者に伝えてください。これで完了です。お疲れさまでした！'}
-  ];
-}
-function buildGuideOtherSteps(){
-  return [
-    {title:'一緒に作ろう（ダンスなど）', target:null,
-     body:'ここからは、ダンスなどの通し動画に合わせた照明づくりを一緒に進めます。流れは ①通し動画を撮る ②動画をアップロード ③各シーンの照明イメージを作る ④Cueタブで「今」ボタンを押してタイミング確定 ⑤ZIP出力 ⑥放送班へ提出 の6つです。各ステップで画面を自動で切り替え、できたかどうかも ✅ で教えます。✖でいつでも中断でき、右上の「🛠 一緒に作る」から再開できます。'},
-    {title:'① ダンスの通し動画を撮る', target:null,
-     body:'まず、ダンスを最初から最後まで通しで撮影した動画を用意してください（スマホなどで大丈夫です）。撮り終わったら「次へ」を押してください。'},
-    {title:'② 動画ファイルをアップロード', target:'#videoFileLabel', onEnter:()=>guideSwitchTab('video'),
-     body:'「動画」タブの「動画ファイル選択」から、撮影した通し動画を選んでアップロードしてください。',
-     check:()=>guideCheck(!!state.rehearsalVideoSrc,'動画を読み込みました','動画はまだ選ばれていません')},
-    {title:'③ 照明のイメージを作る（1/3）方式を選ぶ', target:'#tab-video .cue-rec-mode', onEnter:()=>{ guideSwitchTab('video'); guideSetOrderMode(); },
-     body:'「Cue記録」の横のメニューを「順番だけ記録（秒数は後で）」にしました（自動で切り替えました）。この方式では、再生位置ではなく「順番」だけを先に決めておき、秒数は④の「今」ボタンであとから確定します。',
-     check:()=>guideCheck(state.cueRecordMode==='order','「順番だけ記録」になっています','「順番だけ記録」に切り替えてください')},
-    {title:'③ 照明のイメージを作る（2/3）照明を選ぶ', target:'#stageArea', onEnter:()=>guideSwitchTab('video'),
-     body:'1つ目のシーンの照明を作ります。動画を見ながら、ステージ画面で「暗転／全照／半照」、背景色、ストロボ、フェードなどを選んで、イメージどおりの見た目にしてください。'},
-    {title:'③ 照明のイメージを作る（3/3）Cue記録', target:'#videoCueBtn', onEnter:()=>guideSwitchTab('video'),
-     body:'照明ができたら、黄色い「📍 Cue記録」を押してください。この時点では秒数は「-」（未確定）のままで大丈夫です。「照明を選ぶ → Cue記録」を、ダンスの最後まで、シーンの数だけ繰り返してください。',
-     check:()=>guideCheck(state.cues.length>=1, `Cueを ${state.cues.length} 件記録しました（続けて追加できます）`, 'まだCueがありません')},
-    guideTimingStep('動画を再生しながら押す場合は「動画」タブにも同じ「⏱ タイミングモード」があり、動画を見ながら押せるのでおすすめです（Cueタブのバーの「▶ 再生」ボタンでも動画を再生できます）。'),
-    {title:'⑤ ZIP出力', target:'#exportJsonBtn',
-     body:'画面右上の「ZIP出力」を押して、動画・CueなどをまとめたZIPファイルを保存してください。',
-     check:()=>guideCheck(guideZipExported,'ZIPを出力しました','まだZIPを出力していません')},
-    {title:'⑥ 放送班の担当者に渡す', target:null,
-     body:GUIDE_DEADLINE_BODY + 'これで完了です。お疲れさまでした！'}
-  ];
-}
 function updateTutorialStatus(){
   const el = $('#tutorialStatus');
   if(!el) return;
-  if(!document.body.classList.contains('tutorial-active') || (tutorialKind!=='guideSong' && tutorialKind!=='guideOther')){
+  if(!document.body.classList.contains('tutorial-active') || tutorialKind!=='general'){
     el.classList.add('hidden'); return;
   }
   const step = buildTutorialSteps()[tutorialStepIndex];
@@ -866,16 +863,14 @@ function updateTutorialStatus(){
   if(!r){ el.classList.add('hidden'); return; }
   el.classList.remove('hidden');
   el.classList.toggle('ng', !r.ok);
-  el.textContent = (r.ok ? '✅ ' : '⬜ ') + r.text;
+  el.textContent = (r.ok ? '☑ ' : '☐ ') + r.text;
 }
 setInterval(()=>{ if(document.body.classList.contains('tutorial-active')) updateTutorialStatus(); }, 700);
 // 追加要望①：3種のチュートリアルが同時に多重起動しないよう、常にこの1つの共有モーダルを使い回す
-let tutorialKind = 'general'; // 'general' | 'member' | 'other' | 'guideSong' | 'guideOther'
+let tutorialKind = 'general'; // 'general' | 'member' | 'other'
 function buildTutorialSteps(){
   if(tutorialKind==='member') return buildMemberTutorialSteps();
   if(tutorialKind==='other') return buildOtherTutorialSteps();
-  if(tutorialKind==='guideSong') return buildGuideSongSteps();
-  if(tutorialKind==='guideOther') return buildGuideOtherSteps();
   return buildGeneralTutorialSteps();
 }
 let tutorialStepIndex = 0;
@@ -933,7 +928,7 @@ function renderTutorialStep(){
   // 追加要望①：「班員の方へ」「その他」チュートリアルは総ステップ数が固定でないため、
   // 実際のステップ数（steps.length）から動的に「n/合計」を表示する。一般チュートリアルのみ従来どおり「label/10」表記を維持する。
   if(tutorialKind==='general'){
-    $('#tutorialStepTitle').textContent = `${step.title}（${step.label}/10）`;
+    $('#tutorialStepTitle').textContent = `${step.title}（${step.label}/7）`;
   }else{
     $('#tutorialStepTitle').textContent = `${step.title}（${tutorialStepIndex+1}/${steps.length}）`;
   }
@@ -954,7 +949,7 @@ function startTutorial(kind){
   tutorialInterrupted = false;
   // 追加要望①-B：「その他」チュートリアルには「次回から表示しない」設定は存在しないため、チェックボックスごと隠す
   const skipRow = $('#tutorialSkipCheckbox').closest('label');
-  if(skipRow) skipRow.classList.toggle('hidden', tutorialKind==='other' || tutorialKind==='guideSong' || tutorialKind==='guideOther');
+  if(skipRow) skipRow.classList.toggle('hidden', tutorialKind==='other');
   $('#tutorialSkipCheckbox').checked = false;
   // 「班員の方へ」チュートリアルは、説明画面の表示と同時に設定メニューを開き、設定ボタンが再度押されるまで表示し続ける
   tutorialSettingsPinned = (tutorialKind==='member');
@@ -984,11 +979,7 @@ function closeTutorial(finished){
   if(kind==='other'){
     openOtherModal();
   }
-  // Ver.9.1：基本チュートリアルを最後まで見終えたら、初期設定で選んだ「歌／それ以外」の「一緒に作る」ガイドを続けて始める
   const st = $('#tutorialStatus'); if(st) st.classList.add('hidden');
-  if(kind==='general' && finished && state.projectKind){
-    setTimeout(()=> startTutorial(state.projectKind==='song' ? 'guideSong' : 'guideOther'), 150);
-  }
 }
 // 「班員の方へ」チュートリアル：モード切替に応じて自動で次の説明へ進める
 //  4/8（index 3）：練習モード→本番モードに切り替わったら 5/8 へ
@@ -999,16 +990,6 @@ function tutorialAdvanceOnModeChange(toLocked){
   else if(!toLocked && tutorialStepIndex===4){ tutorialStepIndex = 5; renderTutorialStep(); }
 }
 $('#tutorialBtn').addEventListener('click', ()=> startTutorial('general'));
-// Ver.9.1：「🛠 一緒に作る」ボタン。初期設定で「歌／それ以外」が未選択なら、先に選んでもらう
-$('#guideStartBtn').addEventListener('click', ()=>{
-  if(!state.projectKind){
-    alert('先に「初期設定」で、今回つくるのが「歌」か「それ以外」かを選んでください。');
-    prefillModalSelections();
-    $('#initModal').classList.remove('hidden');
-    return;
-  }
-  startTutorial(state.projectKind==='song' ? 'guideSong' : 'guideOther');
-});
 // 追加要望①-A：設定メニュー内「班員の方へ」ボタンから、スキップ設定に関わらずいつでも手動起動できる
 $('#memberTutorialBtn').addEventListener('click', ()=>{
   $('#settingsMenu').classList.add('hidden');
@@ -2506,10 +2487,32 @@ $all('.stage-btn').forEach(btn=>{
   });
 });
 
+// Ver.9.2：専用のストロボ画像・動画が見つからなかったとき、代替ファイルを順に試して表示する。
+// 点滅表示（strobe-blink）は「ストロボ独立」の代替表示のときだけ使う。
+let stageStrobeBlink = false;
+function stageMediaFallback(chain, i, imgEl, videoEl){
+  if(i>=chain.length){ imgEl.classList.add('hidden'); applyStrobeClasses(); return; }
+  const f = chain[i];
+  stageStrobeBlink = !!f.blink;
+  if(f.type==='video'){
+    videoEl.onerror = ()=>{ videoEl.classList.add('hidden'); stageMediaFallback(chain, i+1, imgEl, videoEl); };
+    videoEl.onloadeddata = ()=>{ videoEl.classList.remove('hidden'); imgEl.classList.add('hidden'); stageStrobeBlink = false; applyStrobeClasses(); };
+    videoEl.src = f.src;
+    videoEl.load && videoEl.load();
+    videoEl.play && videoEl.play().catch(()=>{});
+  }else{
+    imgEl.onerror = ()=>{ stageMediaFallback(chain, i+1, imgEl, videoEl); };
+    imgEl.onload = ()=>{ imgEl.classList.remove('hidden'); videoEl.classList.add('hidden'); applyStrobeClasses(); };
+    imgEl.style.transition = 'none'; imgEl.style.opacity = 1;
+    imgEl.src = f.src;
+  }
+  applyStrobeClasses();
+}
 function applyStrobeClasses(){
   const preview = $('#stagePreview');
   const k = currentStrobeKey();
   preview.classList.toggle('strobe-kurukuru', k==='kurukuru');
+  preview.classList.toggle('strobe-blink', k==='independent' && stageStrobeBlink);
 }
 
 function setMediaWithFade(el, newSrc, afterSet){
@@ -2540,6 +2543,7 @@ function setMediaWithFade(el, newSrc, afterSet){
 function updateStagePreviewMedia(){
   const imgEl = $('#stageBgImg');
   const videoEl = $('#stageBgVideo');
+  stageStrobeBlink = false;   // Ver.9.2：代替の点滅表示は、その都度の読み込み結果で決め直す
 
   if(state.stageVideoOverride){
     videoEl.classList.remove('hidden');
@@ -2606,8 +2610,21 @@ function updateStagePreviewMedia(){
         videoEl.play && videoEl.play().catch(()=>{});
       });
     }else{
-      imgEl.onerror = ()=>{ imgEl.classList.add('hidden'); };
+      // Ver.9.2：Effectのオン／オフに関係なく、「ストロボ独立」「ストロボくるくる」が必ず表示されるよう、
+      // 専用ファイルが見つからないときは代替ファイルを順に試す（最後は点滅表示でストロボを表現する）
+      const cn = colorFileName(colorName);
+      const fbChain = [];
+      if(strobeKey==='independent'){
+        fbChain.push({type:'video', src:resolveAsset(`${folder}/${stageFolder}/${strobeFolder}/${cn}chs.mp4`)});
+        fbChain.push({type:'img', src:resolveAsset(`${folder}/${stageFolder}/${STROBE_FOLDER.static}/${cn}.png`), blink:true});
+        fbChain.push({type:'img', src:resolveAsset(`${folder}/${stageFolder}/${STROBE_FOLDER.none}/${cn}.png`), blink:true});
+      }else if(strobeKey==='kurukuru'){
+        fbChain.push({type:'img', src:resolveAsset(`${folder}/${stageFolder}/${STROBE_FOLDER.static}/${cn}.png`)});
+        fbChain.push({type:'img', src:resolveAsset(`${folder}/${stageFolder}/${STROBE_FOLDER.none}/${cn}.png`)});
+      }
+      stageStrobeBlink = false;
       imgEl.onload = ()=>{ imgEl.classList.remove('hidden'); };
+      imgEl.onerror = ()=>{ stageMediaFallback(fbChain, 0, imgEl, videoEl); };
       setMediaWithFade(imgEl, resolved, ()=>{ videoEl.classList.add('hidden'); });
     }
   }else{
@@ -3711,11 +3728,132 @@ async function importStateFromZip(file){
   }
   delete json._adminAssetPaths;
 
+  // Ver.9.2：ZIPに入っているSub／Effectのデータは、今ある内容を上書きせず「別のページNo.」へ記録する
+  const label = String(file.name||'ZIP').replace(/\.zip$/i,'');
+  const mergeInfo = mergeImportedSubEffect(json, label);
+
   state = Object.assign(state, json);
   state.cfxOwnedNo = null;   // Ver.8.1 §9-2：ZIP読込時も自己所有Noをリセット
   applyAllSettingsToUI();
+
+  // Ver.9.2：ZIPを読み込んだら、その時点の内容を「履歴」に追加する（Sub／Effectの記録先No.もタイトルに残す）
+  const parts = [];
+  if(mergeInfo.subNos.length) parts.push('Sub No.'+rangeText(mergeInfo.subNos));
+  if(mergeInfo.effNos.length) parts.push('Effect No.'+rangeText(mergeInfo.effNos));
+  const memoText = `ZIP読込：${label}` + (parts.length ? `（${parts.join('／')}）` : '');
+  state.versionMemos.unshift({id:uid(), text:memoText, date:new Date().toLocaleString('ja-JP'), snapshot:buildSnapshot()});
+  renderVersionMemos();
   saveState();
-  alert('読み込みが完了しました。');
+  alert('読み込みが完了しました。\n履歴に追加しました：' + memoText);
+}
+// 連番を「3〜5、8」のような表記にまとめる
+function rangeText(nums){
+  const a = Array.from(new Set(nums.map(Number))).sort((x,y)=>x-y);
+  const out = []; let i = 0;
+  while(i<a.length){
+    let j = i;
+    while(j+1<a.length && a[j+1]===a[j]+1) j++;
+    out.push(j>i ? `${a[i]}〜${a[j]}` : `${a[i]}`);
+    i = j+1;
+  }
+  return out.join('、');
+}
+function isNumStr(v){ return v!=null && /^\d+$/.test(String(v).trim()); }
+function subPageHasUserData(rows){
+  // ID1・ID2は司会デフォルトの固定枠のため、ID3以降に内容がある場合のみ「使用済み」とみなす
+  return Array.isArray(rows) && rows.some((r,i)=> i>=2 && r && (String(r.name||'').trim() || String(r.faders||'').trim() || String(r.effect||'').trim()));
+}
+function effectEntryHasContent(e){
+  return !!(e && (String(e.name||'').trim() || (e.steps||[]).some(s=>String(s.faders||'').trim())));
+}
+function isDefaultEffectEntry(k, e){
+  const d = defaultEffectData()[k];
+  if(!d || !e) return false;
+  const norm = x=> JSON.stringify({n:String(x.name||''), s:(x.steps||[]).map(s=>[Number(s.sec), String(s.faders||'')])});
+  return norm(d)===norm(e);
+}
+// 読み込んだZIP（json）のSub／Effectを、今のSub／Effectの「後ろの空きNo.」へずらして取り込む。
+//  ・既に使われているNo.の最大値を基準にずらすので、既存データも、以前に読み込んだ別ZIPのデータも上書きされない
+//  ・ずらしたNo.に合わせて、Cueの subNo／Effect番号、Subの行のEffect番号、照明職人用のNo.も付け替える
+//  ・どのZIPのデータかわかるよう、SubのタイトルとEffectの名前にZIPのファイル名を付ける
+function mergeImportedSubEffect(json, label){
+  const info = {subNos:[], effNos:[]};
+  const curSub = state.subPages || {};
+  const curEff = state.effectData || {};
+  const cues = Array.isArray(json.cues) ? json.cues : [];
+  const inSub = (json.subPages && typeof json.subPages==='object') ? json.subPages : {};
+  const inEff = (json.effectData && typeof json.effectData==='object') ? json.effectData : {};
+  const inTitles = (json.subTitles && typeof json.subTitles==='object') ? json.subTitles : {};
+  const inCfx = Array.isArray(json.customEffects) ? json.customEffects : [];
+
+  // ----- Sub -----
+  let subOffset = 0;
+  Object.keys(curSub).forEach(k=>{ const n = parseInt(k,10); if(!isNaN(n) && subPageHasUserData(curSub[k]) && n>subOffset) subOffset = n; });
+  const subRefs = new Set(cues.filter(c=>c && c.subNo!=null).map(c=>String(c.subNo)));
+  const mergedSub = deepClone(curSub);
+  const mergedTitles = Object.assign({}, state.subTitles||{});
+  const subMap = {};
+  Object.keys(inSub).forEach(k=>{
+    const n = parseInt(k,10);
+    if(isNaN(n)) return;
+    if(!(subPageHasUserData(inSub[k]) || subRefs.has(String(k)))) return;
+    subMap[String(n)] = n + subOffset;
+  });
+
+  // ----- Effect -----
+  let effOffset = 0;
+  Object.keys(curEff).forEach(k=>{ const n = parseInt(k,10); if(!isNaN(n) && effectEntryHasContent(curEff[k]) && !isDefaultEffectEntry(k, curEff[k]) && n>effOffset) effOffset = n; });
+  const effRefs = new Set();
+  cues.forEach(c=>{ if(c && isNumStr(c.effect)) effRefs.add(String(parseInt(c.effect,10))); });
+  Object.values(inSub).forEach(rows=> (rows||[]).forEach(r=>{ if(r && isNumStr(r.effect)) effRefs.add(String(parseInt(r.effect,10))); }));
+  inCfx.forEach(e=>{ if(e && e.no!=null && !isNaN(parseInt(e.no,10))) effRefs.add(String(parseInt(e.no,10))); });
+  const mapEff = n => n + effOffset;
+  const mergedEff = deepClone(curEff);
+  const effMap = {};
+  Object.keys(inEff).forEach(k=>{
+    const n = parseInt(k,10);
+    if(isNaN(n)) return;
+    const e = inEff[k];
+    if(!effectEntryHasContent(e)) return;
+    if(isDefaultEffectEntry(k, e) && !effRefs.has(String(n))) return;   // 初期値のままで使われていないEffectは取り込まない
+    effMap[String(n)] = mapEff(n);
+  });
+
+  // ----- 取り込み（Sub） -----
+  Object.keys(subMap).forEach(k=>{
+    const newNo = subMap[k];
+    const rows = deepClone(inSub[k]);
+    (rows||[]).forEach(r=>{ if(r && isNumStr(r.effect)) r.effect = String(mapEff(parseInt(r.effect,10))); });
+    mergedSub[String(newNo)] = rows;
+    const t = String(inTitles[k]||'').trim();
+    mergedTitles[newNo] = t ? `${label}／${t}` : label;
+    info.subNos.push(newNo);
+  });
+  // ----- 取り込み（Effect） -----
+  Object.keys(effMap).forEach(k=>{
+    const newNo = effMap[k];
+    const e = deepClone(inEff[k]);
+    e.name = String(e.name||'').trim() ? `${label}／${e.name}` : label;
+    mergedEff[String(newNo)] = e;
+    info.effNos.push(newNo);
+  });
+
+  // ----- 参照の付け替え -----
+  cues.forEach(c=>{
+    if(!c) return;
+    if(c.subNo!=null && subMap[String(c.subNo)]!=null) c.subNo = subMap[String(c.subNo)];
+    if(isNumStr(c.effect)) c.effect = String(mapEff(parseInt(c.effect,10)));
+  });
+  inCfx.forEach(e=>{ if(e && e.no!=null && !isNaN(parseInt(e.no,10))) e.no = mapEff(parseInt(e.no,10)); });
+
+  json.subPages = mergedSub;
+  json.subTitles = mergedTitles;
+  json.effectData = mergedEff;
+  json.subNo = (json.subNo!=null && subMap[String(json.subNo)]!=null) ? subMap[String(json.subNo)] : (info.subNos[0] || state.subNo || 1);
+  json.effectNo = (json.effectNo!=null && effMap[String(json.effectNo)]!=null) ? effMap[String(json.effectNo)] : (info.effNos[0] || state.effectNo || 1);
+  if(effOffset>0 && json.cfxCurrentNo!=null) json.cfxCurrentNo = mapEff(parseInt(json.cfxCurrentNo,10)||1);
+  info.subNos.sort((a,b)=>a-b); info.effNos.sort((a,b)=>a-b);
+  return info;
 }
 $('#exportJsonBtn').addEventListener('click', ()=>{
   exportStateAsZip().then(()=>{ guideZipExported = true; }).catch(err=>alert('ZIP出力に失敗しました: '+err.message));
