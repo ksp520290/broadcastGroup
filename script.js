@@ -116,7 +116,7 @@ function defaultFaderTable(){
 function newSubRows(){
   const rows = Array.from({length:20}, ()=>({name:'', faders:'', effect:''}));
   rows[0] = {name:'司会', faders:'40', effect:''};
-  rows[1] = {name:'司会', faders:'1〜8', effect:''};
+  rows[1] = {name:'全照', faders:'1〜8', effect:''};
   return rows;
 }
 function defaultSubPages(){
@@ -131,7 +131,7 @@ function defaultEffectData(){
     ]},
     '2': {name:'', steps:[
       {sec:0.1, faders:''},
-      {sec:0.1, faders:'49、51、52'}
+      {sec:0.1, faders:'51'}
     ]}
   };
 }
