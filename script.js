@@ -820,8 +820,7 @@ function buildMemberTutorialSteps(){
   return steps;
 }
 // 追加要望①-B：「その他」ボタンのチュートリアル（毎回表示・スキップ設定なし）
-// ※ #otherModal はこのチュートリアル終了後に開くため、その他モーダル内のタブはこの時点では非表示。
-//   そのため多くのステップではハイライト枠が表示されない（説明文モーダルのみ表示）想定で問題ない。
+// ※ ver.14.2：#otherModal はこのチュートリアルと同時に開くため、各タブをハイライトして説明できる。
 function buildOtherTutorialSteps(){
   const steps = [];
   steps.push({title:'Welcome', body:'よく来た。ここからは変人が個人の自己満足のために実装した機能が詰まっている。無理をせず、自分が使えそうな部分はないかなと考えながら説明を見て行ってくれ。', target:null});
@@ -874,10 +873,12 @@ function buildTutorialSteps(){
   return buildGeneralTutorialSteps();
 }
 let tutorialStepIndex = 0;
+let tutorialMinimized = false;   // ver.14.2：チュートリアルを一時的に最小化（非表示）している間はtrue
 let tutorialInterrupted = false;
 function isElVisible(el){ return !!(el && el.getClientRects && el.getClientRects().length>0); }
 function placeTutorialHighlight(targetEl){
   const hl = $('#tutorialHighlight');
+  if(tutorialMinimized){ hl.classList.add('hidden'); return null; }   // ver.14.2：最小化中は枠も出さない
   if(!isElVisible(targetEl)){ hl.classList.add('hidden'); return null; }
   const r = targetEl.getBoundingClientRect();
   hl.classList.remove('hidden');
@@ -957,10 +958,32 @@ function startTutorial(kind){
   renderTutorialStep();
   $('#tutorialModal').classList.remove('hidden');
   document.body.classList.add('tutorial-active');
+  setTutorialMinimized(false);
+}
+// ver.14.2：チュートリアルの一時的な最小化（非表示）／再表示。
+// 最小化中も進捗（ステップ・☑判定）は保持され、「📘 チュートリアル」を押すと続きから再表示される。
+function setTutorialMinimized(min){
+  tutorialMinimized = !!min;
+  const btn = $('#tutorialBtn');
+  if(tutorialMinimized){
+    $('#tutorialModal').classList.add('hidden');
+    $('#tutorialHighlight').classList.add('hidden');
+    btn.textContent = '📘 チュートリアル（再表示）';
+    btn.title = 'チュートリアルを再表示します';
+  }else{
+    btn.textContent = '📘 チュートリアル';
+    btn.title = 'チュートリアルを開始';
+    if(document.body.classList.contains('tutorial-active')){
+      $('#tutorialModal').classList.remove('hidden');
+      renderTutorialStep();
+    }
+  }
 }
 function closeTutorial(finished){
   const kind = tutorialKind;
   tutorialSettingsPinned = false;
+  tutorialMinimized = false;
+  { const b = $('#tutorialBtn'); b.textContent = '📘 チュートリアル'; b.title = 'チュートリアルを開始'; }
   $('#tutorialModal').classList.add('hidden');
   $('#tutorialHighlight').classList.add('hidden');
   document.body.classList.remove('tutorial-active');
@@ -975,10 +998,7 @@ function closeTutorial(finished){
   }else if(kind==='member' && (finished || $('#tutorialSkipCheckbox').checked)){
     try{ localStorage.setItem(MEMBER_TUTORIAL_DONE_KEY, '1'); }catch(e){}
   }
-  // 追加要望①-B：「その他」チュートリアルを閉じた（完了／✖どちらでも）後に、本来の「その他」画面を開く
-  if(kind==='other'){
-    openOtherModal();
-  }
+  // ver.14.2：「その他」画面は、説明（チュートリアル）と同時に開くようにしたため、閉じた後の再オープンは行わない
   const st = $('#tutorialStatus'); if(st) st.classList.add('hidden');
 }
 // 「班員の方へ」チュートリアル：モード切替に応じて自動で次の説明へ進める
@@ -989,7 +1009,12 @@ function tutorialAdvanceOnModeChange(toLocked){
   if(toLocked && tutorialStepIndex===3){ tutorialStepIndex = 4; renderTutorialStep(); }
   else if(!toLocked && tutorialStepIndex===4){ tutorialStepIndex = 5; renderTutorialStep(); }
 }
-$('#tutorialBtn').addEventListener('click', ()=> startTutorial('general'));
+$('#tutorialBtn').addEventListener('click', ()=>{
+  // ver.14.2：最小化中に押したときは、最初からやり直さず、続きから再表示する
+  if(tutorialMinimized && document.body.classList.contains('tutorial-active')){ setTutorialMinimized(false); return; }
+  startTutorial('general');
+});
+$('#tutorialMinBtn').addEventListener('click', ()=> setTutorialMinimized(true));
 // 追加要望①-A：設定メニュー内「班員の方へ」ボタンから、スキップ設定に関わらずいつでも手動起動できる
 $('#memberTutorialBtn').addEventListener('click', ()=>{
   $('#settingsMenu').classList.add('hidden');
@@ -2165,14 +2190,22 @@ function applyColorFilter(){
   const filter2 = $('#stageColorFilter2');
   const hex = (state.bgColorMode==='on' && state.activeColorIndex!=null) ? currentColorHex() : null;
 
-  if(currentStrobeKey()==='kurukuru'){
+  if(currentStrobeKey()==='kurukuru' && kurukuruTintActive){
     if(hex!==lastAppliedFilterColorHex){
       crossfadeColorFilter(hex);
       lastAppliedFilterColorHex = hex;
     }
     return;
   }
-  // ストロボくるくる以外は従来通りの単純な表示（画像自体に色が焼き込まれているため）
+  // ver.14.2：ストロボくるくる／独立の動画（と静止画の代替）は色別ファイルなので、色フィルターは掛けない
+  if(currentStrobeKey()==='kurukuru' || currentStrobeKey()==='independent'){
+    cancelKurukuruFade();
+    filter.style.transition='none'; filter.style.opacity=0;
+    filter2.style.transition='none'; filter2.style.opacity=0;
+    lastAppliedFilterColorHex = undefined;   // 代替の「くるくる.png」に切り替わったとき、色が必ず掛かるようにする
+    return;
+  }
+  // それ以外は従来通りの単純な表示
   cancelKurukuruFade();   // Ver.9.1：くるくるのフェード終了タイマーが後から色を上書きしないようにする
   filter2.style.transition='none'; filter2.style.opacity=0;
   if(!hex){
@@ -2320,7 +2353,7 @@ function sortAndShiftCustomEffects(){
 $('#cfxSaveBtn').addEventListener('click', ()=>{
   let no = parseInt($('#cfxNo').value,10) || state.cfxCurrentNo || 1;
   // Ver.8.1 §9-2：既存Effectと重なる場合は次の空き番号に自動的に変更する
-  if(effectEntryOccupied(no)){
+  if(effectEntryOccupied(no) || no<effectFloorNo()){
     no = nextBlankEffectNo(no);
   }
   state.cfxOwnedNo = no;
@@ -2487,32 +2520,31 @@ $all('.stage-btn').forEach(btn=>{
   });
 });
 
-// Ver.9.2：専用のストロボ画像・動画が見つからなかったとき、代替ファイルを順に試して表示する。
-// 点滅表示（strobe-blink）は「ストロボ独立」の代替表示のときだけ使う。
-let stageStrobeBlink = false;
+// ver.14.2：「ストロボ独立」「ストロボくるくる」は、stage/[暗転|半照|全照]/[ストロボ独立|ストロボくるくる]/ 内の
+// 動画を参照して表示する。JSでの点滅・明るさの脈動は行わない（明るさを変えるのはフェード指示があるときだけ）。
+// 動画が見つからないときだけ、代替ファイルを順に試して「静止したまま」表示する。
+let kurukuruTintActive = false;   // 代替の「くるくる.png」を表示しているときだけ、色フィルターで色を付ける
 function stageMediaFallback(chain, i, imgEl, videoEl){
-  if(i>=chain.length){ imgEl.classList.add('hidden'); applyStrobeClasses(); return; }
+  if(i>=chain.length){ imgEl.classList.add('hidden'); applyColorFilter(); return; }
   const f = chain[i];
-  stageStrobeBlink = !!f.blink;
   if(f.type==='video'){
     videoEl.onerror = ()=>{ videoEl.classList.add('hidden'); stageMediaFallback(chain, i+1, imgEl, videoEl); };
-    videoEl.onloadeddata = ()=>{ videoEl.classList.remove('hidden'); imgEl.classList.add('hidden'); stageStrobeBlink = false; applyStrobeClasses(); };
+    videoEl.onloadeddata = ()=>{ videoEl.classList.remove('hidden'); imgEl.classList.add('hidden'); kurukuruTintActive = false; applyColorFilter(); };
+    videoEl.style.transition = 'none'; videoEl.style.opacity = 1;
     videoEl.src = f.src;
     videoEl.load && videoEl.load();
     videoEl.play && videoEl.play().catch(()=>{});
   }else{
     imgEl.onerror = ()=>{ stageMediaFallback(chain, i+1, imgEl, videoEl); };
-    imgEl.onload = ()=>{ imgEl.classList.remove('hidden'); videoEl.classList.add('hidden'); applyStrobeClasses(); };
+    imgEl.onload = ()=>{ imgEl.classList.remove('hidden'); videoEl.classList.add('hidden'); kurukuruTintActive = !!f.tint; applyColorFilter(); };
     imgEl.style.transition = 'none'; imgEl.style.opacity = 1;
     imgEl.src = f.src;
   }
-  applyStrobeClasses();
 }
+// 旧バージョンの点滅・脈動用クラスが残らないようにするだけの関数（アニメーションは行わない）
 function applyStrobeClasses(){
   const preview = $('#stagePreview');
-  const k = currentStrobeKey();
-  preview.classList.toggle('strobe-kurukuru', k==='kurukuru');
-  preview.classList.toggle('strobe-blink', k==='independent' && stageStrobeBlink);
+  preview.classList.remove('strobe-kurukuru','strobe-blink');
 }
 
 function setMediaWithFade(el, newSrc, afterSet){
@@ -2543,7 +2575,7 @@ function setMediaWithFade(el, newSrc, afterSet){
 function updateStagePreviewMedia(){
   const imgEl = $('#stageBgImg');
   const videoEl = $('#stageBgVideo');
-  stageStrobeBlink = false;   // Ver.9.2：代替の点滅表示は、その都度の読み込み結果で決め直す
+  kurukuruTintActive = false;   // ver.14.2：代替の「くるくる.png」表示のときだけ、その都度trueにする
 
   if(state.stageVideoOverride){
     videoEl.classList.remove('hidden');
@@ -2574,35 +2606,39 @@ function updateStagePreviewMedia(){
   if(state.bgColorMode==='on' && currentColorName()){
     // Ver.6.0 要件6.3：Effectが「照明職人用」の場合は常に画像（imgフォルダ）を参照する。
     // 「照明職人用」のステップ切替は高速な静止画切り替えであり、動画（movフォルダ）は使用しない。
-    const useVideo = isEffectActive() && !(state.effectType==='original' && state.effectSubMode==='original');
+    // ver.14.2：ストロボくるくる／ストロボ独立は、Effectのオン／オフに関係なく動画を参照する
+    const strobeKey = currentStrobeKey();
+    const isStrobeVideo = (strobeKey==='kurukuru' || strobeKey==='independent');
+    const useVideo = isStrobeVideo || (isEffectActive() && !(state.effectType==='original' && state.effectSubMode==='original'));
     const folder = 'stage';
     const stageFolder = STAGE_FOLDER[state.stageState];
-    const strobeKey = currentStrobeKey();
     const strobeFolder = STROBE_FOLDER[strobeKey];
     const colorName = currentColorName();
-    // 追加要望⑬：EffectがONの場合は通常の画像(.png)ではなく、
-    // 同じテンプレ名に「chs」を付けた動画(.mp4)ファイルを参照する（例：赤 → 赤chs.mp4）
-    const ext = useVideo ? 'mp4' : 'png';
-    // 要件③：ストロボ静止／ストロボくるくるは色別ファイルを使わず単一ファイルを参照し、
-    // 色は applyColorFilter() のオーバーレイで表現する
+    const cn = colorFileName(colorName);
+    // 追加要望⑬：EffectがONの場合は通常の画像(.png)ではなく、同じテンプレ名に「chs」を付けた動画(.mp4)を参照する（例：赤 → 赤chs.mp4）
+    // 要件③：ストロボ静止は色別ファイル、ストロボくるくる（動画が無いときの代替）は単一ファイル
     const singleFile = !useVideo && STROBE_SINGLE_FILE[strobeKey];
     const path = singleFile
       ? `${folder}/${stageFolder}/${strobeFolder}/${singleFile}`
       : useVideo
-        ? `${folder}/${stageFolder}/${strobeFolder}/${colorFileName(colorName)}chs.${ext}`
-        : `${folder}/${stageFolder}/${strobeFolder}/${colorFileName(colorName)}.${ext}`;
+        ? `${folder}/${stageFolder}/${strobeFolder}/${cn}chs.mp4`
+        : `${folder}/${stageFolder}/${strobeFolder}/${cn}.png`;
     const resolved = resolveAsset(path);
 
     if(useVideo){
-      // 追加要望⑬：chs付き動画ファイルが未配置の組み合わせでは、エラーにせず通常の静止画へフォールバックする
-      videoEl.onerror = ()=>{
-        videoEl.classList.add('hidden');
-        const fallbackPath = `${folder}/${stageFolder}/${strobeFolder}/${colorFileName(colorName)}.png`;
-        const fbResolved = resolveAsset(fallbackPath);
-        imgEl.onerror = ()=>{ imgEl.classList.add('hidden'); };
-        imgEl.onload = ()=>{ imgEl.classList.remove('hidden'); };
-        imgEl.src = fbResolved;
-      };
+      // 動画が未配置のときは、エラーにせず代替ファイル（静止画）を順に試す。点滅・脈動はさせない。
+      const fbChain = [];
+      if(isStrobeVideo){
+        fbChain.push({type:'video', src:resolveAsset(`${folder}/${stageFolder}/${strobeFolder}/${cn}.mp4`)});
+        if(strobeKey==='kurukuru') fbChain.push({type:'img', src:resolveAsset(`${folder}/${stageFolder}/${strobeFolder}/${STROBE_SINGLE_FILE.kurukuru}`), tint:true});
+        fbChain.push({type:'img', src:resolveAsset(`${folder}/${stageFolder}/${STROBE_FOLDER.static}/${cn}.png`)});
+        fbChain.push({type:'img', src:resolveAsset(`${folder}/${stageFolder}/${STROBE_FOLDER.none}/${cn}.png`)});
+      }else{
+        fbChain.push({type:'img', src:resolveAsset(`${folder}/${stageFolder}/${strobeFolder}/${cn}.png`)});
+      }
+      videoEl.onerror = ()=>{ videoEl.classList.add('hidden'); stageMediaFallback(fbChain, 0, imgEl, videoEl); };
+      videoEl.onloadeddata = null;
+      // フェードイン／フェードアウトの指示があるときだけ、切り替え時に明るさ（不透明度）を変える
       setMediaWithFade(videoEl, resolved, ()=>{
         videoEl.classList.remove('hidden');
         imgEl.classList.add('hidden');
@@ -2610,21 +2646,8 @@ function updateStagePreviewMedia(){
         videoEl.play && videoEl.play().catch(()=>{});
       });
     }else{
-      // Ver.9.2：Effectのオン／オフに関係なく、「ストロボ独立」「ストロボくるくる」が必ず表示されるよう、
-      // 専用ファイルが見つからないときは代替ファイルを順に試す（最後は点滅表示でストロボを表現する）
-      const cn = colorFileName(colorName);
-      const fbChain = [];
-      if(strobeKey==='independent'){
-        fbChain.push({type:'video', src:resolveAsset(`${folder}/${stageFolder}/${strobeFolder}/${cn}chs.mp4`)});
-        fbChain.push({type:'img', src:resolveAsset(`${folder}/${stageFolder}/${STROBE_FOLDER.static}/${cn}.png`), blink:true});
-        fbChain.push({type:'img', src:resolveAsset(`${folder}/${stageFolder}/${STROBE_FOLDER.none}/${cn}.png`), blink:true});
-      }else if(strobeKey==='kurukuru'){
-        fbChain.push({type:'img', src:resolveAsset(`${folder}/${stageFolder}/${STROBE_FOLDER.static}/${cn}.png`)});
-        fbChain.push({type:'img', src:resolveAsset(`${folder}/${stageFolder}/${STROBE_FOLDER.none}/${cn}.png`)});
-      }
-      stageStrobeBlink = false;
       imgEl.onload = ()=>{ imgEl.classList.remove('hidden'); };
-      imgEl.onerror = ()=>{ stageMediaFallback(fbChain, 0, imgEl, videoEl); };
+      imgEl.onerror = ()=>{ imgEl.classList.add('hidden'); };
       setMediaWithFade(imgEl, resolved, ()=>{ videoEl.classList.add('hidden'); });
     }
   }else{
@@ -2868,6 +2891,9 @@ function recordCue(sec, source){
     }else if(state.effectSubMode==='existing'){
       effectMark = '◯';
     }
+  }else if(state.effectType==='existing' && state.effectOn){
+    // ver.14.2：Effectが「ON」の状態でCue記録したときも、Effect列に◯を記録する
+    effectMark = '◯';
   }
   const stageLabelMap = {anten:'暗転', zensyou:'全照', hansyou:'半照'};
   const secStr = (sec==='-' || sec==null) ? '-' : (typeof sec==='number' ? sec.toFixed(1) : (isNaN(parseFloat(sec)) ? '-' : parseFloat(sec).toFixed(1)));
@@ -3646,7 +3672,7 @@ async function externalizeToZip(zip, counterRef, url, hintExt){
     return url;
   }
 }
-async function exportStateAsZip(){
+async function exportStateAsZip(zipFileName){
   if(!window.JSZip){ alert('ZIP機能の読み込みに失敗しました（lib/jszip.min.js）。'); return; }
   const zip = new JSZip();
   const cloned = JSON.parse(JSON.stringify(state));
@@ -3686,7 +3712,7 @@ async function exportStateAsZip(){
   const blob = await zip.generateAsync({type:'blob'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'stage_planner_data.zip';
+  a.download = zipFileName || 'stage_planner_data.zip';
   a.click();
 }
 async function resolveZipAsset(zip, marker){
@@ -3733,6 +3759,7 @@ async function importStateFromZip(file){
   const mergeInfo = mergeImportedSubEffect(json, label);
 
   state = Object.assign(state, json);
+  state.cfxCurrentNo = nextBlankEffectNo(state.cfxCurrentNo || 1);   // ver.14.2：Effect No.13以降の空きNo.
   state.cfxOwnedNo = null;   // Ver.8.1 §9-2：ZIP読込時も自己所有Noをリセット
   applyAllSettingsToUI();
 
@@ -3772,9 +3799,11 @@ function isDefaultEffectEntry(k, e){
   const norm = x=> JSON.stringify({n:String(x.name||''), s:(x.steps||[]).map(s=>[Number(s.sec), String(s.faders||'')])});
   return norm(d)===norm(e);
 }
-// 読み込んだZIP（json）のSub／Effectを、今のSub／Effectの「後ろの空きNo.」へずらして取り込む。
-//  ・既に使われているNo.の最大値を基準にずらすので、既存データも、以前に読み込んだ別ZIPのデータも上書きされない
-//  ・ずらしたNo.に合わせて、Cueの subNo／Effect番号、Subの行のEffect番号、照明職人用のNo.も付け替える
+// 読み込んだZIP（json）のSub／Effectを、今のSub／Effectの「後ろの空きNo.」へ取り込む。
+//  ・Sub No.1〜5、Effect No.1〜12は固定のため、ZIP側の固定No.は取り込まない（今の固定データのまま）
+//  ・取り込み先は、Subは No.6以降、Effectは No.13以降の空きNo.（既存データも、以前に読み込んだ別ZIPの分も上書きしない）
+//  ・ZIP側のNo.の小さい順に、空きNo.へ詰めて割り当てる
+//  ・割り当てたNo.に合わせて、Cueの subNo／Effect番号、Subの行のEffect番号、照明職人用のNo.も付け替える
 //  ・どのZIPのデータかわかるよう、SubのタイトルとEffectの名前にZIPのファイル名を付ける
 function mergeImportedSubEffect(json, label){
   const info = {subNos:[], effNos:[]};
@@ -3785,39 +3814,42 @@ function mergeImportedSubEffect(json, label){
   const inEff = (json.effectData && typeof json.effectData==='object') ? json.effectData : {};
   const inTitles = (json.subTitles && typeof json.subTitles==='object') ? json.subTitles : {};
   const inCfx = Array.isArray(json.customEffects) ? json.customEffects : [];
-
-  // ----- Sub -----
-  let subOffset = 0;
-  Object.keys(curSub).forEach(k=>{ const n = parseInt(k,10); if(!isNaN(n) && subPageHasUserData(curSub[k]) && n>subOffset) subOffset = n; });
-  const subRefs = new Set(cues.filter(c=>c && c.subNo!=null).map(c=>String(c.subNo)));
+  const numKeys = o => Object.keys(o).map(k=>parseInt(k,10)).filter(n=>!isNaN(n)).sort((x,y)=>x-y);
   const mergedSub = deepClone(curSub);
+  const mergedEff = deepClone(curEff);
   const mergedTitles = Object.assign({}, state.subTitles||{});
+
+  // ----- Sub：取り込み先の先頭（固定No.1〜5の次、または使用中の最大No.の次） -----
+  let subNext = SUB_FIXED_MAX;
+  numKeys(curSub).forEach(n=>{ if(subPageHasUserData(curSub[String(n)]) && n>subNext) subNext = n; });
+  subNext++;
+  const subRefs = new Set(cues.filter(c=>c && c.subNo!=null).map(c=>String(c.subNo)));
   const subMap = {};
-  Object.keys(inSub).forEach(k=>{
-    const n = parseInt(k,10);
-    if(isNaN(n)) return;
-    if(!(subPageHasUserData(inSub[k]) || subRefs.has(String(k)))) return;
-    subMap[String(n)] = n + subOffset;
+  numKeys(inSub).forEach(n=>{
+    const k = String(n);
+    if(!(subPageHasUserData(inSub[k]) || subRefs.has(k))) return;
+    if(n<=SUB_FIXED_MAX && subPageHasUserData(curSub[k])) return;   // 固定No.（今の固定データがあるNo.）は取り込まない
+    subMap[k] = subNext++;
   });
 
-  // ----- Effect -----
-  let effOffset = 0;
-  Object.keys(curEff).forEach(k=>{ const n = parseInt(k,10); if(!isNaN(n) && effectEntryHasContent(curEff[k]) && !isDefaultEffectEntry(k, curEff[k]) && n>effOffset) effOffset = n; });
+  // ----- Effect：取り込み先の先頭（固定No.1〜12の次、または使用中の最大No.の次） -----
+  let effNext = EFFECT_FIXED_MAX;
+  numKeys(curEff).forEach(n=>{ if(effectEntryHasContent(curEff[String(n)]) && n>effNext) effNext = n; });
+  effNext++;
   const effRefs = new Set();
   cues.forEach(c=>{ if(c && isNumStr(c.effect)) effRefs.add(String(parseInt(c.effect,10))); });
   Object.values(inSub).forEach(rows=> (rows||[]).forEach(r=>{ if(r && isNumStr(r.effect)) effRefs.add(String(parseInt(r.effect,10))); }));
   inCfx.forEach(e=>{ if(e && e.no!=null && !isNaN(parseInt(e.no,10))) effRefs.add(String(parseInt(e.no,10))); });
-  const mapEff = n => n + effOffset;
-  const mergedEff = deepClone(curEff);
   const effMap = {};
-  Object.keys(inEff).forEach(k=>{
-    const n = parseInt(k,10);
-    if(isNaN(n)) return;
+  numKeys(inEff).forEach(n=>{
+    const k = String(n);
     const e = inEff[k];
     if(!effectEntryHasContent(e)) return;
-    if(isDefaultEffectEntry(k, e) && !effRefs.has(String(n))) return;   // 初期値のままで使われていないEffectは取り込まない
-    effMap[String(n)] = mapEff(n);
+    if(n<=EFFECT_FIXED_MAX && effectEntryHasContent(curEff[k])) return;   // 固定No.（今の固定データがあるNo.）は取り込まない
+    if(isDefaultEffectEntry(k, e) && !effRefs.has(k)) return;              // 初期値のままで使われていないEffectは取り込まない
+    effMap[k] = effNext++;
   });
+  const mapEff = n => (effMap[String(n)]!=null ? effMap[String(n)] : n);   // 取り込まないNo.（固定Effectなど）はそのまま
 
   // ----- 取り込み（Sub） -----
   Object.keys(subMap).forEach(k=>{
@@ -3841,7 +3873,10 @@ function mergeImportedSubEffect(json, label){
   // ----- 参照の付け替え -----
   cues.forEach(c=>{
     if(!c) return;
-    if(c.subNo!=null && subMap[String(c.subNo)]!=null) c.subNo = subMap[String(c.subNo)];
+    if(c.subNo!=null){
+      if(subMap[String(c.subNo)]!=null) c.subNo = subMap[String(c.subNo)];
+      else { delete c.subNo; delete c.subRow; }   // 固定No.（取り込まないSub）への紐づけは解除する
+    }
     if(isNumStr(c.effect)) c.effect = String(mapEff(parseInt(c.effect,10)));
   });
   inCfx.forEach(e=>{ if(e && e.no!=null && !isNaN(parseInt(e.no,10))) e.no = mapEff(parseInt(e.no,10)); });
@@ -3851,13 +3886,43 @@ function mergeImportedSubEffect(json, label){
   json.effectData = mergedEff;
   json.subNo = (json.subNo!=null && subMap[String(json.subNo)]!=null) ? subMap[String(json.subNo)] : (info.subNos[0] || state.subNo || 1);
   json.effectNo = (json.effectNo!=null && effMap[String(json.effectNo)]!=null) ? effMap[String(json.effectNo)] : (info.effNos[0] || state.effectNo || 1);
-  if(effOffset>0 && json.cfxCurrentNo!=null) json.cfxCurrentNo = mapEff(parseInt(json.cfxCurrentNo,10)||1);
+  delete json.cfxCurrentNo;   // 次に使うNo.は、読み込み後に今のEffectの空きNo.から決め直す
   info.subNos.sort((a,b)=>a-b); info.effNos.sort((a,b)=>a-b);
   return info;
 }
+// ver.14.2：ZIP出力は、団体名を入力 → 「データを保存」と同じ反映（Cue→Sub／照明職人用→Effect）→ ZIP出力 の順に行う。
+// ファイル名は「団体名.zip」になる。
+const GROUP_NAME_KEY = 'stagePlanner_groupName';
+function safeZipBaseName(name){
+  return String(name||'').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').replace(/\s+/g,' ').trim().replace(/^\.+/,'').slice(0,60);
+}
 $('#exportJsonBtn').addEventListener('click', ()=>{
-  exportStateAsZip().then(()=>{ guideZipExported = true; }).catch(err=>alert('ZIP出力に失敗しました: '+err.message));
+  let saved = '';
+  try{ saved = localStorage.getItem(GROUP_NAME_KEY) || ''; }catch(e){}
+  $('#zipGroupNameInput').value = saved;
+  $('#zipNameModal').classList.remove('hidden');
+  setTimeout(()=> $('#zipGroupNameInput').focus(), 50);
 });
+$('#zipNameCancelBtn').addEventListener('click', ()=> $('#zipNameModal').classList.add('hidden'));
+async function runZipExportWithGroupName(){
+  const raw = $('#zipGroupNameInput').value.trim();
+  const base = safeZipBaseName(raw);
+  if(!base){ alert('団体名を入力してください。'); $('#zipGroupNameInput').focus(); return; }
+  try{ localStorage.setItem(GROUP_NAME_KEY, raw); }catch(e){}
+  $('#zipNameModal').classList.add('hidden');
+  try{
+    // 「データを保存」ボタン（ログアウト中は表示されない）と同じ処理をしてから出力する
+    bulkSyncCuesToSub();
+    bulkSyncCfxToEffect();
+    saveState();
+    await exportStateAsZip(base + '.zip');
+    guideZipExported = true;
+  }catch(err){
+    alert('ZIP出力に失敗しました: '+err.message);
+  }
+}
+$('#zipNameOkBtn').addEventListener('click', runZipExportWithGroupName);
+$('#zipGroupNameInput').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); runZipExportWithGroupName(); } });
 $('#importJsonInput').addEventListener('change', e=>{
   const file = e.target.files[0];
   if(!file) return;
@@ -4134,6 +4199,11 @@ function comboForCue(cue){
 }
 
 /* ---------- Sub：Cue記録時の自動保存 ---------- */
+// ver.14.2：Sub No.1〜5・Effect No.1〜12は固定。団体（ログアウト状態）の新規データは、Subは6以降・Effectは13以降へ記録する
+const SUB_FIXED_MAX = 5;
+const EFFECT_FIXED_MAX = 12;
+function subFloorNo(){ return state.loggedIn ? 1 : SUB_FIXED_MAX+1; }
+function effectFloorNo(){ return state.loggedIn ? 1 : EFFECT_FIXED_MAX+1; }
 function ensureSubPage(no){
   const k = String(no);
   if(!state.subPages[k]) state.subPages[k] = newSubRows();
@@ -4146,7 +4216,7 @@ function subPageHasData(no){
 }
 function saveCueToSub(cue){
   const combo = comboForCue(cue);
-  let no = state.subNo || 1;
+  let no = Math.max(state.subNo || 1, subFloorNo());
   let guard = 0, idx = -1;
   while(guard<500){
     const rows = ensureSubPage(no);
@@ -4199,7 +4269,7 @@ function effectEntryOccupied(no){
 }
 // 既存Effectと番号が重なる場合は、現状空欄となっているNo.へ自動的に変える
 function nextBlankEffectNo(n){
-  n = Math.max(1, parseInt(n,10) || 1);
+  n = Math.max(effectFloorNo(), parseInt(n,10) || 1);
   let g = 0;
   while(effectEntryOccupied(n) && g<2000){ n++; g++; }
   return n;
@@ -4348,6 +4418,19 @@ $('#subNoInput').addEventListener('change', ()=>{
   }
 });
 
+// ver.14.2：表示中のSub No.だけをクリアする（他のNo.は変更しない）
+$('#subClearBtn').addEventListener('click', ()=>{
+  const no = state.subNo || 1;
+  const fixedNote = (no<=SUB_FIXED_MAX) ? '\n※No.1〜5は固定のNo.です。' : '';
+  if(!confirm(`Sub No.${no} のデータをクリアします（他のNo.は変わりません）。\nID1・ID2は「司会」の初期状態に戻ります。よろしいですか？${fixedNote}`)) return;
+  state.subPages[String(no)] = newSubRows();
+  state.subTitles[no] = '';
+  // クリアしたNo.に紐づいていたCueは、Subとの紐づけを解除する（「データを保存」で再び書き込まれる）
+  state.cues.forEach(c=>{ if(c.subNo!=null && String(c.subNo)===String(no)){ delete c.subNo; delete c.subRow; } });
+  renderSubTab();
+  saveState();
+});
+
 /* ---------- 画面描画：Effect ---------- */
 function makeEffectRow(no, i, st, isNew){
   const row = document.createElement('div');
@@ -4421,6 +4504,18 @@ $('#effectNoInput').addEventListener('change', ()=>{
   renderEffectTab();
   saveState();
 });
+// ver.14.2：表示中のEffect No.だけをクリアする（他のNo.は変更しない）
+$('#effectClearBtn').addEventListener('click', ()=>{
+  const no = state.effectNo || 1;
+  const fixedNote = (no<=EFFECT_FIXED_MAX) ? '\n※No.1〜12は固定のNo.です。' : '';
+  if(!confirm(`Effect No.${no} のデータ（名称・step）をクリアします（他のNo.は変わりません）。よろしいですか？${fixedNote}`)) return;
+  state.effectData[String(no)] = {name:'', steps:[]};
+  // 「データを保存」で再び書き込まれないよう、このNo.の「照明職人用」の保存データも消す
+  state.customEffects = (state.customEffects||[]).filter(e=>Number(e.no)!==Number(no));
+  if(state.cfxOwnedNo!=null && Number(state.cfxOwnedNo)===Number(no)) state.cfxOwnedNo = null;
+  renderEffectTab();
+  afterEffectDataChanged();
+});
 $('#effectNameInput').addEventListener('change', ()=>{
   const e = ensureEffectEntry(state.effectNo || 1);
   e.name = $('#effectNameInput').value;
@@ -4490,9 +4585,10 @@ function openOtherModal(tab){
 }
 function closeOtherModal(){ $('#otherModal').classList.add('hidden'); }
 $('#openOtherBtn').addEventListener('click', ()=>{
-  // 追加要望①-B：「その他」を押すたびに専用チュートリアルを表示し、閉じた後に本来の「その他」画面を開く
+  // 追加要望①-B：「その他」を押すたびに専用チュートリアルを表示する（ver.14.2：「その他」画面も同時に開く）
   hideSettingsMenu(true);
   startTutorial('other');
+  openOtherModal();   // ver.14.2：説明と同時に「その他」画面のポップアップも表示する
 });
 $('#otherCloseBtn').addEventListener('click', closeOtherModal);
 $all('.other-tab-btn').forEach(b=> b.addEventListener('click', ()=> switchOtherTab(b.dataset.otherTab)));

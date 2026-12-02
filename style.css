@@ -323,16 +323,7 @@ body.locked #scriptAudioAddLabel{
    消えてしまうため、音源トラック行内のinputだけは本番モード中も表示されるよう除外する */
 body.locked .audio-track-row input{display:inline-block !important;}
 
-@keyframes strobeFlash{0%,100%{opacity:.7}50%{opacity:0}}
-/* Ver.9.1：ストロボくるくるで選んだ色が勝手に変わってしまう不具合の修正。
-   従来は色相回転（hue-rotate）を画像と色フィルターの両方に掛けていたため、表示色が常に変化していた。
-   色相は一切変えず、明るさだけを脈動させる（色フィルターにはアニメーションを掛けない）。 */
-@keyframes strobeSpin{0%,100%{filter:brightness(1);}50%{filter:brightness(1.28);}}
-.stage-preview.strobe-kurukuru .stage-bg-img{animation:strobeSpin 1.2s linear infinite;}
-/* Ver.9.2：Effectがオフでも「ストロボ独立」「ストロボくるくる」が必ず見えるようにするための代替表示。
-   専用の画像・動画が未配置のとき、ストロボ静止／ストロボ✖の画像を点滅させて代わりに表示する */
-@keyframes strobeBlink{0%,49%{filter:brightness(1.35);}50%,100%{filter:brightness(.35);}}
-.stage-preview.strobe-blink .stage-bg-img{animation:strobeBlink .3s linear infinite;}
+/* ver.14.2：ストロボくるくる／独立の明るさの脈動・点滅アニメーションは廃止（動画をそのまま表示する） */
 
 /* ---------- 印刷 ---------- */
 @media print{
@@ -439,3 +430,5 @@ body.locked .timing-host,body.locked .cue-record-extra,body.locked .timing-hint,
 .yt-mini-body iframe{width:100%;height:100%;display:block;}
 .tutorial-status{font-size:13px;font-weight:bold;margin:6px 0 0;padding:6px 8px;border-radius:6px;background:rgba(149,198,138,.25);}
 .tutorial-status.ng{background:rgba(255,209,102,.3);}
+
+.modal-min-x{right:36px;font-weight:bold;}

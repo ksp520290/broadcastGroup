@@ -152,6 +152,7 @@
           <label>No.<input type="number" id="subNoInput" min="1" step="1"></label>
           <button id="subPrevBtn" title="前のNo.を表示">◀</button>
           <button id="subNextBtn" title="次のNo.を表示">▶</button>
+          <button id="subClearBtn" class="del-btn" title="表示中のNo.のデータだけをクリア">このNo.をクリア</button>
           <label class="sub-title-label">タイトル<input type="text" id="subTitleInput" placeholder="日本語で入力"></label>
         </div>
         <p class="hint">ID1・ID2は「司会」固定です。Cue一覧で「📍 Cue記録」するたびに、ID3以降の空いている最初の行へ自動保存されます。20行を超えると自動的に次のNo.のID3から書き出します。</p>
@@ -165,6 +166,7 @@
         <div class="effect-head">
           <label>No.<input type="number" id="effectNoInput" min="1" step="1"></label>
           <label class="effect-name-label">名称<input type="text" id="effectNameInput" placeholder="日本語で入力"></label>
+          <button id="effectClearBtn" class="del-btn" title="表示中のNo.のデータだけをクリア">このNo.をクリア</button>
           <button id="effectTestBtn" disabled title="Effectタブのテスト再生はVer.8.0では未実装です">テスト</button>
         </div>
         <div class="effect-grid effect-grid-head"><span></span><span>step</span><span>秒数</span><span>フェーダー番号</span><span>組み合わせ</span><span></span><span></span></div>
@@ -311,6 +313,7 @@
 <div id="tutorialHighlight" class="tutorial-highlight hidden"></div>
 <div id="tutorialModal" class="modal-overlay hidden">
   <div class="modal-box">
+    <button id="tutorialMinBtn" class="modal-close-x modal-min-x" title="一時的に非表示にする（「📘 チュートリアル」で再表示）">－</button>
     <button id="tutorialCloseBtn" class="modal-close-x" title="チュートリアルを閉じる">✖️</button>
     <h3 id="tutorialStepTitle"></h3>
     <p id="tutorialStepBody" class="tutorial-step-body"></p>
@@ -321,6 +324,17 @@
       <button id="tutorialPrevBtn">戻る</button>
       <button id="tutorialNextBtn" class="primary-btn">次へ</button>
     </div>
+  </div>
+</div>
+
+<!-- ==================== ver.14.2：ZIP出力時の団体名入力 ==================== -->
+<div id="zipNameModal" class="modal-overlay hidden">
+  <div class="modal-box">
+    <h3>ZIP出力</h3>
+    <p style="font-size:13px;line-height:1.6;">団体名を入力してください。ZIPファイルの名前になります（例：「団体名.zip」）。<br>出力前に、Cue一覧をSubへ、照明職人用の内容をEffectへ保存します。</p>
+    <input type="text" id="zipGroupNameInput" placeholder="団体名" maxlength="60" autocomplete="off" style="width:100%;padding:8px;margin:8px 0;">
+    <button id="zipNameOkBtn" class="primary-btn">出力</button>
+    <button id="zipNameCancelBtn" style="width:100%;margin-top:8px;">キャンセル</button>
   </div>
 </div>
 
@@ -432,7 +446,7 @@
               <button id="scriptCueBtn" class="cue-record-btn">📍 Cue記録</button>
               <select class="cue-rec-mode cue-record-extra" title="Cue記録の方式">
                 <option value="now">今の秒数で記録</option>
-                <option value="order">順番だけ記録（秒数は後で）</option>
+                <option value="order">順番だけ記録</option>
               </select>
               <button id="rubyBtn">ルビ付与</button>
               <button id="tokakiBtn">ト書き行</button>
@@ -474,7 +488,7 @@
           <button id="videoCueBtn" class="cue-record-btn">📍 Cue記録</button>
           <select class="cue-rec-mode cue-record-extra" title="Cue記録の方式">
             <option value="now">今の秒数で記録</option>
-            <option value="order">順番だけ記録（秒数は後で）</option>
+            <option value="order">順番だけ記録</option>
           </select>
           <label class="file-btn" id="videoFileLabel">動画ファイル選択<input type="file" id="videoInput" accept="video/*" hidden></label>
           <div class="timing-host"></div>
@@ -498,7 +512,7 @@
         <button id="cueTabAddBtn" class="cue-record-btn">📍 Cue記録</button>
         <select class="cue-rec-mode cue-record-extra" title="Cue記録の方式">
           <option value="now">今の秒数で記録</option>
-          <option value="order">順番だけ記録（秒数は後で）</option>
+          <option value="order">順番だけ記録</option>
         </select>
       </div>
       <div class="timing-host"></div>
