@@ -112,7 +112,7 @@ const DEFAULT_FADER_ROWS = [
 function defaultFaderTable(){
   return DEFAULT_FADER_ROWS.map((r,i)=>({f:i+1, patch:r[0], alias:r[1]}));
 }
-// 追加要望③：ID1・ID2は常に「司会」デフォルト固定とし、Cue記録の自動書き込みはID3以降のみを対象にする
+// ver.15.1：ID1＝司会／ID2＝全照 をデフォルトとし、Cue記録の自動書き込みはID3以降のみを対象にする
 function newSubRows(){
   const rows = Array.from({length:20}, ()=>({name:'', faders:'', effect:''}));
   rows[0] = {name:'司会', faders:'40', effect:''};
@@ -810,7 +810,7 @@ function buildGeneralTutorialSteps(){
 function buildMemberTutorialSteps(){
   const steps = [];
   steps.push({title:'Welcome', body:'ログインしたということは、、、放送班員ですね！一緒にこのウェブサイトの”班員”の使い方を学んでいきましょう！また、この説明は”班員の方へ”からいつでも閲覧可能なのでわからなくなった場合はぜひ活用してくださいね！', target:null});
-  steps.push({title:'データを保存', body:'「データを保存」を押すと、現在のCue内容がデータ管理＞Subへ自動的に書き込まれます（ID1・ID2は司会用の固定枠で、ID3以降にCueが順番に入ります）。', target:'#saveDataBtn'});
+  steps.push({title:'データを保存', body:'「データを保存」を押すと、現在のCue内容がデータ管理＞Subへ自動的に書き込まれます（ID1は「司会」、ID2は「全照」の初期枠で、ID3以降にCueが順番に入ります）。', target:'#saveDataBtn'});
   steps.push({title:'調光卓出力', body:'「調光卓出力」を押すと、調光卓に読み込ませるためのファイル（sub.dat／effect.dat）を出力できます。', target:'#consoleExportBtn'});
   steps.push({title:'練習モードボタン', body:'このボタンで「練習モード」と「本番モード」を切り替えます。ログインしていないと本番モードには切り替えられません。実際に「練習モード」ボタンを押して、本番モードに切り替えてみましょう。', target:'#lockModeToggle'});
   steps.push({title:'本番モードの説明１', body:'本番モードに切り替える際は「音源タイミング設定」「照明タイミングのみ」「両方を練習」の3つから練習方法を選べます。まずは焦らず、自分に合った方法を選んで練習してみましょう。それでは、もう一度ボタンを押して練習モードに戻してみましょう。', target:'#lockModeToggle'});
@@ -4075,6 +4075,9 @@ function ensureDataShapes(){
     while(rows.length<20) rows.push({name:'', faders:'', effect:''});
     // Ver.8.1 §10-1：Sub行に「Effect」列を追加（欠損は空欄で補う）
     rows.forEach(r=>{ r.name = r.name==null ? '' : String(r.name); r.faders = r.faders==null ? '' : String(r.faders); r.effect = r.effect==null ? '' : String(r.effect); });
+    // ver.15.1：ID1・ID2が空のページは、既定（司会／全照）で補う（入力済みの内容は変えない）
+    const dflt = newSubRows();
+    [0,1].forEach(i=>{ if(!String(rows[i].name).trim() && !String(rows[i].faders).trim() && !String(rows[i].effect).trim()) rows[i] = dflt[i]; });
     state.subPages[k] = rows;
   });
   if(!state.subTitles || typeof state.subTitles!=='object') state.subTitles = {};
@@ -4339,6 +4342,7 @@ function renderSubTab(){
   const no = state.subNo || 1;
   const rows = ensureSubPage(no);
   $('#subNoInput').value = no;
+  updateSubClipUi();
   $('#subTitleInput').value = state.subTitles[no] || '';
   const body = $('#subTableBody');
   body.innerHTML = '';
@@ -4364,28 +4368,34 @@ $('#subTitleInput').addEventListener('change', ()=>{
   state.subTitles[state.subNo||1] = $('#subTitleInput').value;
   saveState();
 });
-// 「No.」の数字を書き換えると、表示中のNo.の内容が新しいNo.に保存される。
-// 書き換え先に既にデータがある場合は、各行の名称を「現データ→新データ」で20行分比較して確認する。
-function copySubPage(fromNo, toNo){
-  state.subPages[String(toNo)] = deepClone(ensureSubPage(fromNo));
-  state.subTitles[toNo] = state.subTitles[fromNo] || '';
-  // 置き換えられた書き換え先のNo.を参照していたCueは、Subとの紐づけを解除する（出力時はテンプレから再計算される）
+// ver.15.1：「No.」の数字は表示するNo.を切り替えるだけ。内容の複製は「コピー」「ペースト」ボタンで行う。
+let subClipboard = null;   // {fromNo, title, rows}
+function updateSubClipUi(){
+  const btn = $('#subPasteBtn'), info = $('#subClipInfo');
+  if(!btn || !info) return;
+  btn.disabled = !subClipboard;
+  info.textContent = subClipboard ? `（No.${subClipboard.fromNo} をコピー中）` : '';
+}
+function pasteSubPage(toNo){
+  const clip = subClipboard;
+  if(!clip) return;
+  state.subPages[String(toNo)] = deepClone(clip.rows);
+  state.subTitles[toNo] = clip.title || '';
+  // 上書きされたNo.を参照していたCueは、Subとの紐づけを解除する（出力時はテンプレから再計算される）
   state.cues.forEach(c=>{ if(c.subNo!=null && String(c.subNo)===String(toNo)){ delete c.subNo; delete c.subRow; } });
-  state.cues.forEach(c=>{ if(c.subNo!=null && String(c.subNo)===String(fromNo)) c.subNo = toNo; });
-  state.subNo = toNo;
   renderSubTab();
   saveState();
 }
 let subConfirmOnOk = null, subConfirmOnCancel = null;
 function openSubConfirm(fromNo, toNo, onOk, onCancel){
-  const cur = ensureSubPage(fromNo), dest = ensureSubPage(toNo);
-  $('#subConfirmTitle').textContent = `No.${toNo} を置き換えますか？`;
-  $('#subConfirmDesc').textContent = `No.${toNo} には既にデータがあります。No.${fromNo} の内容で置き換えます（各行：現データ → 新データ）。`;
+  const src = (subClipboard && subClipboard.rows) || ensureSubPage(fromNo), dest = ensureSubPage(toNo);
+  $('#subConfirmTitle').textContent = `No.${toNo} に貼り付けますか？`;
+  $('#subConfirmDesc').textContent = `No.${toNo} には既にデータがあります。No.${fromNo} の内容で上書きします（各行：現データ → 貼り付けるデータ）。`;
   const list = $('#subConfirmList');
   list.innerHTML = '';
   for(let i=0;i<20;i++){
     const a = (dest[i].name||'').trim() || '（空）';
-    const b = (cur[i].name||'').trim() || '（空）';
+    const b = (src[i].name||'').trim() || '（空）';
     const row = document.createElement('div');
     row.className = 'sub-confirm-row' + (a!==b ? ' diff' : '');
     row.textContent = `${i+1}．${a} → ${b}`;
@@ -4404,17 +4414,26 @@ $('#subConfirmOkBtn').addEventListener('click', ()=>{
   const cb = subConfirmOnOk; subConfirmOnOk = null; subConfirmOnCancel = null;
   if(cb) cb();
 });
+// 数字入力：表示No.を切り替えるだけ（内容は一切コピー・変更しない）
 $('#subNoInput').addEventListener('change', ()=>{
   const newNo = parseInt($('#subNoInput').value,10);
   const oldNo = state.subNo || 1;
   if(isNaN(newNo) || newNo<1 || newNo===oldNo){ $('#subNoInput').value = oldNo; return; }
-  if(!subPageHasData(oldNo)){ gotoSubNo(newNo); return; }   // 表示中のNo.が空なら単に切り替える
-  if(subPageHasData(newNo)){
-    openSubConfirm(oldNo, newNo,
-      ()=> copySubPage(oldNo, newNo),
-      ()=>{ $('#subNoInput').value = oldNo; });
+  gotoSubNo(newNo);
+});
+$('#subCopyBtn').addEventListener('click', ()=>{
+  const no = state.subNo || 1;
+  subClipboard = {fromNo: no, title: state.subTitles[no] || '', rows: deepClone(ensureSubPage(no))};
+  updateSubClipUi();
+});
+$('#subPasteBtn').addEventListener('click', ()=>{
+  if(!subClipboard) return;
+  const toNo = state.subNo || 1;
+  if(toNo === subClipboard.fromNo){ alert('コピー元と同じNo.です。貼り付け先のNo.を表示してから押してください。'); return; }
+  if(subPageHasUserData(ensureSubPage(toNo))){
+    openSubConfirm(subClipboard.fromNo, toNo, ()=> pasteSubPage(toNo), null);
   }else{
-    copySubPage(oldNo, newNo);
+    pasteSubPage(toNo);
   }
 });
 
@@ -4422,7 +4441,7 @@ $('#subNoInput').addEventListener('change', ()=>{
 $('#subClearBtn').addEventListener('click', ()=>{
   const no = state.subNo || 1;
   const fixedNote = (no<=SUB_FIXED_MAX) ? '\n※No.1〜5は固定のNo.です。' : '';
-  if(!confirm(`Sub No.${no} のデータをクリアします（他のNo.は変わりません）。\nID1・ID2は「司会」の初期状態に戻ります。よろしいですか？${fixedNote}`)) return;
+  if(!confirm(`Sub No.${no} のデータをクリアします（他のNo.は変わりません）。\nID1は「司会」、ID2は「全照」の初期状態に戻ります。よろしいですか？${fixedNote}`)) return;
   state.subPages[String(no)] = newSubRows();
   state.subTitles[no] = '';
   // クリアしたNo.に紐づいていたCueは、Subとの紐づけを解除する（「データを保存」で再び書き込まれる）

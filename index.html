@@ -149,13 +149,16 @@
 
       <div class="dm-pane hidden" id="dmPane_sub">
         <div class="sub-head">
-          <label>No.<input type="number" id="subNoInput" min="1" step="1"></label>
+          <label>表示No.<input type="number" id="subNoInput" min="1" step="1" title="数字を入れると、そのNo.を表示します（内容は変わりません）"></label>
           <button id="subPrevBtn" title="前のNo.を表示">◀</button>
           <button id="subNextBtn" title="次のNo.を表示">▶</button>
+          <button id="subCopyBtn" title="表示中のNo.の内容（20行＋タイトル）をコピー">📋 コピー</button>
+          <button id="subPasteBtn" title="コピーした内容を、いま表示しているNo.に貼り付け（上書き）" disabled>📥 ペースト</button>
+          <span id="subClipInfo" class="hint"></span>
           <button id="subClearBtn" class="del-btn" title="表示中のNo.のデータだけをクリア">このNo.をクリア</button>
           <label class="sub-title-label">タイトル<input type="text" id="subTitleInput" placeholder="日本語で入力"></label>
         </div>
-        <p class="hint">ID1・ID2は「司会」固定です。Cue一覧で「📍 Cue記録」するたびに、ID3以降の空いている最初の行へ自動保存されます。20行を超えると自動的に次のNo.のID3から書き出します。</p>
+        <p class="hint">ID1は「司会」、ID2は「全照」が初めから入っています。「No.」の数字は表示するNo.を切り替えるだけです。別のNo.へ内容を写すときは「📋 コピー」→写し先のNo.を表示→「📥 ペースト」。Cue一覧で「📍 Cue記録」するたびに、ID3以降の空いている最初の行へ自動保存されます。20行を超えると自動的に次のNo.のID3から書き出します。</p>
         <table class="cue-table dm-table">
           <thead><tr><th style="width:44px;">ID</th><th style="width:70px;">Effect</th><th>名称</th><th>フェーダー番号</th></tr></thead>
           <tbody id="subTableBody"></tbody>
