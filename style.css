@@ -432,3 +432,51 @@ body.locked .timing-host,body.locked .cue-record-extra,body.locked .timing-hint,
 .tutorial-status.ng{background:rgba(255,209,102,.3);}
 
 .modal-min-x{right:36px;font-weight:bold;}
+
+/* ============================================================
+   ver.15.2
+   ============================================================ */
+/* ⑥ 動画タブ：読み込んだ動画の切り替えボタン（「動画ファイル選択」の横に並べる。ボタンの文字は動画のファイル名） */
+.video-switch-list{display:inline-flex;flex-wrap:wrap;gap:4px;vertical-align:middle;margin-left:4px;}
+.video-switch-btn{font-size:12px;padding:5px 10px;border:1px solid var(--border);background:var(--bg);color:var(--fg);border-radius:6px;cursor:pointer;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.video-switch-btn.active{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:bold;}
+
+/* ⑧ タイミングモードの操作ボタン：タイマー用（薄い黄色＝「Cue記録」と同じ色）／音源再生用（薄い水色） */
+.timing-row .timing-play-btn{background:#FFD166;color:#222;border:none;font-weight:bold;}
+.timing-row .timing-audio-btn{background:#CFE8FF;color:#222;border:1px solid #8FBFE8;font-weight:bold;}
+.timing-side-col{display:inline-flex;flex-direction:column;gap:4px;}
+.timing-side-col button{width:100%;white-space:nowrap;}
+
+/* ⑤ タイミングモード中：Cue一覧を本番モードと同じ位置（右側の約30%）に表示する（台本・動画・Cueの各タブ共通）。
+   本番モードと同じく、Cue一覧は「Fader・秒数・音源・セリフ」の4列だけを横スクロールなしで表示する */
+body.timing-on:not(.locked) :is(.game-mode-flex,.cue-tab-flex){display:flex;gap:8px;align-items:flex-start;}
+body.timing-on:not(.locked) :is(.game-mode-flex .game-primary,.cue-tab-flex .cue-tab-primary){flex:0 0 70%;max-width:70%;min-width:0;}
+body.timing-on:not(.locked) :is(.game-mode-flex .game-cue-panel,.cue-tab-flex .cue-tab-panel){flex:0 0 29%;max-width:29%;min-width:0;overflow-x:hidden;}
+body.timing-on:not(.locked) :is(.game-cue-panel,.cue-tab-panel) .cue-table{table-layout:fixed;width:100%;}
+body.timing-on:not(.locked) :is(.game-cue-panel,.cue-tab-panel) .cue-table th,
+body.timing-on:not(.locked) :is(.game-cue-panel,.cue-tab-panel) .cue-table td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 0;font-size:12px;}
+body.timing-on:not(.locked) :is(.game-cue-panel,.cue-tab-panel) .cue-table th:nth-child(n+5),
+body.timing-on:not(.locked) :is(.game-cue-panel,.cue-tab-panel) .cue-table td:nth-child(n+5){display:none;}
+body.timing-on:not(.locked) :is(.game-cue-panel,.cue-tab-panel) .cue-main-table{width:100%;min-width:0;}
+body.timing-on:not(.locked) :is(.game-cue-panel,.cue-tab-panel) .cue-main-table th:nth-child(1),
+body.timing-on:not(.locked) :is(.game-cue-panel,.cue-tab-panel) .cue-main-table td:nth-child(1),
+body.timing-on:not(.locked) :is(.game-cue-panel,.cue-tab-panel) .cue-main-table th:nth-child(2),
+body.timing-on:not(.locked) :is(.game-cue-panel,.cue-tab-panel) .cue-main-table td:nth-child(2),
+body.timing-on:not(.locked) :is(.game-cue-panel,.cue-tab-panel) .cue-main-table th:nth-child(3),
+body.timing-on:not(.locked) :is(.game-cue-panel,.cue-tab-panel) .cue-main-table td:nth-child(3){width:11.72%;}
+body.timing-on:not(.locked) :is(.game-cue-panel,.cue-tab-panel) .cue-main-table th:nth-child(4),
+body.timing-on:not(.locked) :is(.game-cue-panel,.cue-tab-panel) .cue-main-table td:nth-child(4){width:64.83%;}
+/* Cueタブのタイトル「Cue一覧」は、タイミングモード中だけ表示する（台本・動画タブと同じ見た目にそろえる） */
+#tab-cue .cue-mirror-title{display:none;}
+body.timing-on:not(.locked) #tab-cue .cue-mirror-title{display:block;margin-top:0;}
+body.timing-on:not(.locked) .cue-mirror-title{margin-top:0;}
+
+/* ⑦ Cue一覧の自動追従：パネル内で縦スクロールさせ、現在進行中のCueへ自動で追従する（本番モード・タイミングモード共通）。
+   台本などをスクロールしても一覧が見える位置に留まるよう、右側のパネルは上端に固定する */
+body.locked .game-cue-panel,
+body.timing-on:not(.locked) :is(.game-cue-panel,.cue-tab-panel){position:sticky;top:0;max-height:var(--cue-panel-maxh,70vh);overflow-y:auto;}
+body.locked .cue-tab-panel{max-height:var(--cue-panel-maxh,70vh);overflow-y:auto;}
+
+/* ④ アシスト付き練習：規定のCueタイミングの0.5秒前に出る「今！」バー（出現の1秒後に自動で消える） */
+.assist-now-bar{position:fixed;top:calc(var(--header-h) + 10px);left:50%;transform:translateX(-50%);z-index:950;padding:8px 56px;border-radius:12px;background:#e74c3c;color:#fff;font-size:30px;font-weight:bold;letter-spacing:.1em;box-shadow:0 4px 16px rgba(0,0,0,.4);pointer-events:none;}
+.assist-now-bar.hidden{display:none;}
