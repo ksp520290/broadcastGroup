@@ -4914,6 +4914,13 @@ function subPageHasData(no){
   const rows = state.subPages[String(no)];
   return !!rows && rows.some(r=>!isSubRowEmpty(r));
 }
+// ver.17.2：SubのEffect列は「◯」ではなく、フェーダー番号欄の「Effect＋数字」の数字を入れる（例：Effect12 → 12）。
+//   数字が無い（Effectなし）ときは、Cueのeffect値をそのまま使う
+function subEffectValue(cue, combo){
+  const nums = (String(combo.faders||'').match(/Effect\s*(\d+)/g) || []).map(t=>t.replace(/\D/g,''));
+  if(nums.length) return Array.from(new Set(nums)).join('、');
+  return cue.effect==='◯' ? '' : (cue.effect||'');
+}
 function saveCueToSub(cue){
   const combo = comboForCue(cue);
   let no = Math.max(state.subNo || 1, subFloorNo());
@@ -4928,7 +4935,7 @@ function saveCueToSub(cue){
   if(idx<0) return;
   state.subNo = no;
   const rows = ensureSubPage(no);
-  rows[idx] = {name:combo.name, faders:combo.faders, effect: cue.effect||''};   // 同じ組み合わせも重複して追加する
+  rows[idx] = {name:combo.name, faders:combo.faders, effect: subEffectValue(cue, combo)};   // 同じ組み合わせも重複して追加する
   cue.subNo = no;
   cue.subRow = idx+1;
   if(!(no in state.subTitles)) state.subTitles[no] = state.subTitles[no] || '';
@@ -4945,7 +4952,7 @@ function updateSubForCue(cue){
   const combo = comboForCue(cue);
   row.name = combo.name;
   row.faders = combo.faders;
-  row.effect = cue.effect||'';
+  row.effect = subEffectValue(cue, combo);
   refreshSubTabIfVisible();
 }
 function clearSubForCue(cue){
@@ -5047,7 +5054,7 @@ function renderSubTab(){
     const tr = document.createElement('tr');
     const idTd = document.createElement('td'); idTd.textContent = i+1; tr.appendChild(idTd);
     // Ver.8.1 §10-1：Effect列（値・表示はCue一覧のEffect欄と同じ。独自Effectは数字、ミラーボールは「◯」、Effectなしは空欄）
-    tr.appendChild(makeInputCell(r.effect, v=>{ r.effect = v; saveState(); }, {placeholder:'例）3 / ◯'}));
+    tr.appendChild(makeInputCell(r.effect, v=>{ r.effect = v; saveState(); }, {placeholder:'例）3 / 12'}));
     tr.appendChild(makeInputCell(r.name, v=>{ r.name = v; saveState(); }));
     tr.appendChild(makeInputCell(r.faders, v=>{ r.faders = v; saveState(); }, {placeholder:'例）1〜8、24、28'}));
     body.appendChild(tr);

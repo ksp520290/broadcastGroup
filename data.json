@@ -581,7 +581,7 @@
       {
         "name": "全照＋緑",
         "faders": "1〜8、Effect8",
-        "effect": "◯"
+        "effect": "8"
       },
       {
         "name": "全照＋青緑",
@@ -601,7 +601,7 @@
       {
         "name": "全照＋ピンク",
         "faders": "1〜8、Effect12",
-        "effect": "◯"
+        "effect": "12"
       },
       {
         "name": "全照＋白",

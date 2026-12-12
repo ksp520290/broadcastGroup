@@ -1120,3 +1120,5 @@ TTSサーバーURL・話者ID・話速・音高・抑揚を設定します（[7-
 - ⑫ 台本タブのGoogleドキュメント同期バーを削除し、「便利機能＞Googleログイン」画面内へ移動。
 
 **互換性**：既存のlocalStorage・`data.json`・ZIPはそのまま読み込めます（`stageMap` が無い場合は初期の規則）。
+
+**追加修正（Subの Effect列）**：「データを保存」でSubへ書き込むとき、Effect列に「◯」ではなく、フェーダー番号欄の「Effect＋数字」の数字（例：`Effect12` → `12`）を入れるようにしました。Effectなしの行は空欄、独自Effectは従来どおりNo.です。初期データ（data.json／default_history.js）の「全照＋緑」「全照＋ピンク」も数字に直しました。Cue一覧のEffect列は「◯」のままです。なお、調光卓出力（sub.dat）では、Effect列に数字がある行はEffect呼び出しとして出力されます。
