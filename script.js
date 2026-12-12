@@ -4902,7 +4902,8 @@ function comboForCue(cue){
 // ver.14.2：Sub No.1〜5・Effect No.1〜12は固定。団体（ログアウト状態）の新規データは、Subは6以降・Effectは13以降へ記録する
 const SUB_FIXED_MAX = 5;
 const EFFECT_FIXED_MAX = 12;
-function subFloorNo(){ return state.loggedIn ? 1 : SUB_FIXED_MAX+1; }
+// ver.17.2：No.5の空き枠には現在のSubデータが入るため、「データを保存」の書き込み先は、ログインの有無に関わらずNo.6以降にする
+function subFloorNo(){ return SUB_FIXED_MAX+1; }
 function effectFloorNo(){ return state.loggedIn ? 1 : EFFECT_FIXED_MAX+1; }
 function ensureSubPage(no){
   const k = String(no);
