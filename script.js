@@ -41,7 +41,7 @@ function textColorFor(hex){
 }
 
 // 管理者ログイン：削除・一覧非表示の固定マスターアカウント（要件⑬）
-const ROOT_ADMIN = {id:'syoumei', pass:'最高！'};
+const ROOT_ADMIN = {id:'syokunin', pass:'syoumei'};
 
 const STAGE_FOLDER = {anten:'暗転', zensyou:'全照', hansyou:'半照'};
 // 要件⑭：「ストロボ独立」（chikachika）は選択肢として完全に削除
