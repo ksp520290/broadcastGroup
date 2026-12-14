@@ -41,7 +41,7 @@ function textColorFor(hex){
 }
 
 // 管理者ログイン：削除・一覧非表示の固定マスターアカウント（要件⑬）
-const ROOT_ADMIN = {id:'syokunin', pass:'syoumei'};
+const ROOT_ADMIN = {id:'syoumei', pass:'最高！'};
 
 const STAGE_FOLDER = {anten:'暗転', zensyou:'全照', hansyou:'半照'};
 // 要件⑭：「ストロボ独立」（chikachika）は選択肢として完全に削除
@@ -607,7 +607,7 @@ async function loadAdminsFromAdminJson(){
   };
   let json = await tryFetch('admin.json');
   if(!json || !Array.isArray(json.admins)) json = await tryFetch('data.json');   // 旧形式（Ver.7.0以前）との互換
-  if(json && Array.isArray(json.admins) && !state._adminsSeeded){
+  if(json && Array.isArray(json.admins)){
     state.admins = json.admins.filter(a=>a && a.id && a.pass && a.id!==ROOT_ADMIN.id);
     state._adminsSeeded = true;
     saveState();
