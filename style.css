@@ -502,3 +502,20 @@ body.locked .cue-tab-panel{max-height:var(--cue-panel-maxh,70vh);overflow-y:auto
 .gdoc-sync-row{display:flex;gap:6px;align-items:center;margin:8px 0;}
 .gdoc-sync-row input[type=text]{flex:1;min-width:160px;padding:8px;border:1px solid var(--border);background:var(--bg);color:var(--fg);}
 .stage-map-status{white-space:pre-line;}
+
+/* ver.18.6 ⑨：サスペンションライト（⑨〜㉒）ボタン */
+.suspension-rows{display:flex;flex-direction:column;gap:4px;margin-bottom:8px;}
+.susp-row{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;}
+.susp-btn{min-width:34px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:inherit;cursor:pointer;font-size:14px;}
+.susp-btn.active-state{background:var(--accent);color:#fff;border-color:var(--accent);}
+
+/* ver.18.6 ⑩：ログイン中の本番モードのCue一覧。Effect1＝黄色グラデーション／Effect2＝白と黄色のストライプ（文字は濃色で読みやすく）。
+   本番モードでは「ストロボ」列は非表示のため、行全体に色を付ける。反映済み（灰色）・音源ハイライト中の行はそちらを優先する */
+body.locked .cue-table tr.cue-row.cue-strobe-eff1:not(.cue-row-reflected):not(.cue-row-audio-highlight),
+body.locked .cue-table tr.cue-row.cue-strobe-eff1:not(.cue-row-reflected):not(.cue-row-audio-highlight):hover{
+  background:linear-gradient(90deg,#fff3a0 0%,#ffd400 55%,#ffb800 100%);color:#1a1a1a;font-weight:600;}
+body.locked .cue-table tr.cue-row.cue-strobe-eff2:not(.cue-row-reflected):not(.cue-row-audio-highlight),
+body.locked .cue-table tr.cue-row.cue-strobe-eff2:not(.cue-row-reflected):not(.cue-row-audio-highlight):hover{
+  background:repeating-linear-gradient(135deg,#ffffff 0,#ffffff 7px,#ffd400 7px,#ffd400 14px);color:#1a1a1a;font-weight:600;}
+body.locked .cue-table tr.cue-row.cue-strobe-eff1 td,
+body.locked .cue-table tr.cue-row.cue-strobe-eff2 td{background:transparent;}

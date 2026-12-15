@@ -178,6 +178,7 @@ let state = {
   strobeOn:false,           // effectType==='none' の場合の単純ON/OFF
   strobeMode:'none',        // effectType==='existing'|'original' の場合の状態
   effectOn:false,           // effectType==='existing' の場合のEffect ON/OFF
+  suspensionNo:null,        // ver.18.6 ⑨：サスペンションライト番号（9〜22、未選択はnull。照明職人用のみ）
   effectSubMode:'none',     // effectType==='original' の場合のEffect状態(none/existing/original)
   fadeMode:'none',          // 'none' | 'in' | 'out'
   fadeDurationSec:1,
@@ -2412,6 +2413,28 @@ $('#strobeToggleBtn').addEventListener('click', ()=>{
   saveState();
 });
 
+// ver.18.6 ⑨：サスペンションライト（⑨〜㉒）の指定ボタン。もう一度押すと指定を解除する
+const SUSPENSION_ROWS = [[9,10,11,12,13,14],[15,16,17,18,19,20,21,22]];
+const SUSP_CHAR = n => String.fromCodePoint(0x2460+n-1);   // ⑨(U+2468)〜㉒(U+2475)
+function renderSuspensionButtons(){
+  SUSPENSION_ROWS.forEach((nums, i)=>{
+    const host = $('#suspensionRow'+(i+1)); if(!host) return;
+    if(!host.dataset.built){
+      host.dataset.built = '1';
+      nums.forEach(n=>{
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'susp-btn'; b.dataset.susp = String(n);
+        b.textContent = SUSP_CHAR(n); b.title = 'サスペンション'+n;
+        b.addEventListener('click', ()=>{
+          state.suspensionNo = (String(state.suspensionNo)===String(n)) ? null : n;
+          renderSuspensionButtons(); updateStagePreviewMedia(); saveState();
+        });
+        host.appendChild(b);
+      });
+    }
+    host.querySelectorAll('.susp-btn').forEach(b=> b.classList.toggle('active-state', String(state.suspensionNo)===b.dataset.susp));
+  });
+}
 function updateEffectUI(){
   const btn = $('#effectToggleBtn');
   if(state.bgColorMode!=='on' || !state.effectType || state.effectType==='none'){
@@ -2429,6 +2452,8 @@ function updateEffectUI(){
   }
   const showCustomRow = state.effectType==='original' && state.effectSubMode==='original';
   $('#customEffectAddRow').classList.toggle('hidden', !showCustomRow);
+  $('#suspensionRows').classList.toggle('hidden', !showCustomRow);   // ver.18.6 ⑨
+  renderSuspensionButtons();
   if(showCustomRow) prefillCfxDefaults();
 }
 $('#effectToggleBtn').addEventListener('click', ()=>{
@@ -2691,6 +2716,18 @@ const STAGE_MAP_EFFECTS = ['なし','あり'];
 const STAGE_BASE_FILE = {anten:'stage/anten.jpg', zensyou:'stage/zensyou.jpg', hansyou:'stage/hansyou.jpg'};
 function isVideoFileName(name){ return /\.(mp4|mov|webm|m4v|ogv)$/i.test(String(name||'').trim()); }
 function stageMapKey(stageLabel, strobeLabel, colorLabel, effectLabel){ return [stageLabel, strobeLabel, colorLabel, effectLabel].join('|'); }
+// ver.18.6 ⑨：舞台フォルダ（職人用/9 など）を直接指定して、初期の規則でファイルを決める
+function stageDefaultEntryIn(stageFolder, strobeKey, colorName, effectOn, forceStill){
+  const strobeFolder = STROBE_FOLDER[strobeKey] || STROBE_FOLDER.none;
+  const videoFolder = (strobeKey==='kurukuru' || strobeKey==='independent');
+  const hasColor = !!colorName && colorName!=='なし';
+  const cn = hasColor ? colorFileName(colorName) : 'なし';
+  const base = `stage/${stageFolder}/${strobeFolder}/${cn}`;
+  if(forceStill) return {type:'img', path:`${base}.png`};
+  if(hasColor && effectOn) return {type:'video', path:`${base}chs.mp4`};
+  if(videoFolder) return {type:'video', path:`${base}.mp4`};
+  return {type:'img', path:`${base}.png`};
+}
 // 初期の規則で、表示するファイルを決める。forceStill＝高速切替（照明職人用）のステップ切替は常に静止画
 function stageDefaultEntry(stageKey, strobeKey, colorName, effectOn, forceStill){
   const stageFolder = STAGE_FOLDER[stageKey] || STAGE_FOLDER.zensyou;
@@ -2912,14 +2949,19 @@ function updateStagePreviewMedia(){
     const bgOn = state.bgColorMode==='on';
     const strobeKey = bgOn ? currentStrobeKey() : 'none';
     const cName = bgOn ? (currentColorName() || '') : '';
-    const customStillMode = bgOn && (state.effectType==='original' && state.effectSubMode==='original');
+    // ver.18.6 ⑨：サスペンション指定中（ログイン＋照明職人用のEffectボタン）は stage/職人用/[番号]/... を従来どおりの規則で参照する。
+    //   Effectなし＝[色].png（くるくる／独立は[色].mp4）／Effectあり＝[色]chs.mp4。高速ステップ再生中だけは静止画（.png）にする。
+    const suspNo = (bgOn && state.effectType==='original' && state.suspensionNo) ? String(state.suspensionNo) : '';
+    const customStillMode = bgOn && (state.effectType==='original' && state.effectSubMode==='original') && !(suspNo && !cueRowLoopActive);
     const effectOn = bgOn && isEffectActive() && !customStillMode;
     const strobeVideoFolder = (strobeKey==='kurukuru' || strobeKey==='independent');
     const stageKey = state.stageState;
-    const stageFolder = STAGE_FOLDER[stageKey] || STAGE_FOLDER.zensyou;
+    const stageFolder = suspNo ? `職人用/${suspNo}` : (STAGE_FOLDER[stageKey] || STAGE_FOLDER.zensyou);
     const strobeFolder = STROBE_FOLDER[strobeKey];
     const cn = cName ? colorFileName(cName) : 'なし';
-    const sel = stageFileSelect(stageKey, strobeKey, cName, effectOn, customStillMode);
+    const sel = suspNo
+      ? (()=>{ const d = stageDefaultEntryIn(stageFolder, strobeKey, cName, effectOn, customStillMode); return {type:d.type, path:d.path, custom:false, def:d}; })()
+      : stageFileSelect(stageKey, strobeKey, cName, effectOn, customStillMode);
     const resolved = resolveAsset(sel.path);
 
     // 指定のファイルが未配置のときは、エラーにせず代替ファイルを順に試す（点滅・脈動はさせない）。
@@ -2942,6 +2984,10 @@ function updateStagePreviewMedia(){
       if(strobeKey==='kurukuru') addFb('img', `stage/${stageFolder}/${strobeFolder}/${STROBE_SINGLE_FILE.kurukuru}`, true);
       addFb('img', `stage/${stageFolder}/${STROBE_FOLDER.static}/${cn}.png`);
       addFb('img', `stage/${stageFolder}/${STROBE_FOLDER.none}/${cn}.png`);
+    }
+    if(suspNo){
+      const normal = stageDefaultEntry(stageKey, strobeKey, cName, effectOn, customStillMode);
+      addFb(normal.type, normal.path);
     }
     if(!cName && strobeKey!=='none') addFb('img', STAGE_BASE_FILE[stageKey] || STAGE_BASE_FILE.zensyou);
 
@@ -3251,6 +3297,7 @@ function recordCue(sec, source){
     // 追加要望⑧：Effectが「照明職人用」の場合、背景欄は色名ではなく「-」を記録する
     bg: (state.effectType==='original' && state.effectSubMode==='original') ? '-' : (currentColorName() || ''),
     effect: effectMark,
+    susp: (state.effectType==='original' && state.suspensionNo) ? state.suspensionNo : null,   // ver.18.6 ⑨
     strobe: strobeLabel,
     fade: FADE_LABEL[state.fadeMode] || 'フェードなし',
     fader: '1',
@@ -3767,12 +3814,18 @@ function applyCueToStage(cue){
     if(state.effectType==='existing'){
       state.effectOn = !!cue.effect;
     }else if(state.effectType==='original'){
-      state.effectSubMode = cue.effect ? 'original' : 'none';
+      // ver.18.6 ④：Effect欄が「◯」（ON）なら通常のON（existing）を維持し、「数字」のときだけ照明職人用（original）にする
+      {
+        const eff = String(cue.effect||'').trim();
+        if(!eff) state.effectSubMode = 'none';
+        else if(/^\d+$/.test(eff)) state.effectSubMode = 'original';
+        else state.effectSubMode = 'existing';
+      }
       // 追加要望⑫：Effect欄にNo.（数字）が記録されている場合、そのNo.に登録済みの
       // ステップ列を、各ステップに記録された秒数どおりに高速で順送り再生する
       // Ver.7.0 要件3.3：単発再生ではなくループ再生とし、他行の反映が押されるまで
       // 排他的に再生し続ける
-      const cueNo = parseInt(cue.effect, 10);
+      const cueNo = /^\d+$/.test(String(cue.effect||'').trim()) ? parseInt(cue.effect, 10) : NaN;
       if(cue.effect && !isNaN(cueNo)){
         startCueRowEffectLoop(cueNo, {useStepSec:true});
       }else{
@@ -3780,6 +3833,7 @@ function applyCueToStage(cue){
       }
     }
   }
+  if(state.effectType==='original') state.suspensionNo = cue.susp || null;   // ver.18.6 ⑨
   const revFadeKey = Object.keys(FADE_LABEL).find(k=>FADE_LABEL[k]===cue.fade);
   state.fadeMode = revFadeKey || 'none';
 
@@ -3924,6 +3978,12 @@ function renderCueTable(){
       // 追加要望⑨：音源再生／一時停止に連動して対応行を一時的に強調表示する（表示のみ・データは変更しない）
       const audioHighlighted = audioHighlightCueId!=null && c.id===audioHighlightCueId;
       if(audioHighlighted) tr.classList.add('cue-row-audio-highlight');
+      // ver.18.6 ⑩：ログイン中の本番モードでは、ストロボが Effect1／Effect2 のCue行の背景を変えて見分けやすくする
+      if(state.loggedIn){
+        const sv = normalizeStrobeLabel(c.strobe);
+        if(sv==='Effect1') tr.classList.add('cue-strobe-eff1');
+        else if(sv==='Effect2') tr.classList.add('cue-strobe-eff2');
+      }
 
       // 追加要望②③：本番モード中は編集不可。ログインしていない場合は「順番」として
       // 編集可能な連番にし、編集後は自動で並び替え・重複時は既存側を+1する。
@@ -5650,15 +5710,14 @@ function base64ToBytes(b64){
 // 0〜100(%)のレベルを、調光卓の0〜255階調へ変換する
 function levelPctTo255(pct){ return Math.max(0, Math.min(255, Math.round(pct*255/100))); }
 // SUBの1フェーダー分（{name,faders,effect}）を、fader行のModeParamsとチャンネル出力リストへ変換する。
-// 「独自Effect」（エフェクトN）にリンクしている場合は、実機のmode=2（Effect Noへのリンク）形式に変換し、
-// チャンネル出力行は持たない（添付サンプルのfader4:, 2, 0, 1, 0, 0 等と同じ扱い）。
+// Effect番号があるときはmode=2（Effect Noの併用）にし、チャンネル出力行も同時に書く（ver.18.6）。
 function subFaderToDat(row){
-  const effNo = parseInt(row.effect, 10);
-  if(!isNaN(effNo) && effNo>=1){
-    return {modeParams: ` , 2, 0, ${effNo}, 0, 0`, channels: null};
-  }
+  // ver.18.6 ⑧：Effect番号の併用（「 , 2, 0, N, 0, 0」）と、チャンネル出力（Preset 1〜8／49〜52 など）を同時に出力する。
+  //   例）fader1: , 2, 0, 1, 0, 0 ／ 「  40@255, 49@255, 50@255」。255段階への変換は四捨五入（50% → 128）。
   const list = levelsToSortedList(parseFaderLevels(row.faders)).map(([ch,pct])=>[ch, levelPctTo255(pct)]);
-  return {modeParams: ' , 0, 0, 0, 0, 0', channels: list.length ? list : null};
+  const effNo = parseInt(row.effect, 10);
+  const modeParams = (!isNaN(effNo) && effNo>=1) ? ` , 2, 0, ${effNo}, 0, 0` : ' , 0, 0, 0, 0, 0';
+  return {modeParams, channels: list.length ? list : null};
 }
 function buildSubDatText(){
   const lines = [];
