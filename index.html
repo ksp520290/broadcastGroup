@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="style.css">    
 <link rel="icon" href="./icon.ico">
 <script src="lib/jszip.min.js"></script>
+<script src="lib/qrcode.js"></script>
 </head>
 <body class="light-mode">
 
@@ -190,6 +191,7 @@
         <button class="conv-tab-btn" data-conv-tab="google">Googlログイン</button>
         <button class="conv-tab-btn" data-conv-tab="image">画像管理</button>
         <button class="conv-tab-btn" data-conv-tab="stagecsv">ステージ表示CSV</button>
+        <button class="conv-tab-btn" data-conv-tab="sync">本番同期</button>
         <button class="conv-tab-btn" data-conv-tab="print">印刷・PDF</button>
         <button class="conv-tab-btn" data-conv-tab="csvimport">CSV入力</button>
         <button class="conv-tab-btn" data-conv-tab="csvexport">CSV出力</button>
@@ -216,6 +218,24 @@
         <p class="hint">画像／背景が切り替わる際のフェード時間（秒）です。</p>
         <input type="number" id="fadeSecInput" min="0" step="0.1" style="width:100%;padding:8px;margin:8px 0;">
         <button id="fadeSecSaveBtn" class="primary-btn">保存</button>
+      </div>
+
+      <!-- 本番同期（Firebase） -->
+      <div class="conv-pane hidden" id="convPane_sync">
+        <p class="hint">2台の端末で本番モードを同期します（音源の再生・一時停止・シーク位置、反映したCue）。Firebaseコンソールの「プロジェクトの設定 → マイアプリ → SDKの設定と構成」にある <b>Config の内容をそのまま貼り付け</b>てください（この端末のブラウザにだけ保存され、プログラムやGitHubには含まれません）。事前にFirebaseで「Realtime Database」を作成し、ルールで <code>rooms</code> の読み書きを許可しておく必要があります。</p>
+        <textarea id="fbCfgInput" rows="6" style="width:100%;font-family:monospace;font-size:12px;" placeholder='{ "apiKey": "…", "databaseURL": "https://….firebaseio.com", … }'></textarea>
+        <div class="conv-btn-row"><button id="fbCfgSaveBtn" class="primary-btn">設定を保存</button> <button id="fbCfgClearBtn">設定を削除</button> <span id="fbCfgState" class="hint"></span></div>
+        <label class="voice-settings-row">ルーム名（合言葉）。同じ名前を入れた端末どうしが同期します
+          <input type="text" id="fbRoomInput" placeholder="例：stage-2026" autocomplete="off">
+        </label>
+        <button id="fbConnectBtn" class="primary-btn">接続</button>
+        <button id="fbQrBtn" style="margin-top:6px;width:100%;">📷 QRコードを表示（もう1台で読み取って接続）</button>
+        <div id="fbQrBox" class="hint" style="text-align:center;"></div>
+        <p class="hint" id="fbStatus"></p>
+        <p class="hint"><b>競合の復元</b></p>
+        <div id="fbBackupBox" class="hint"></div>
+        <p class="hint"><b>オフライン対応</b></p>
+        <p class="hint" id="offlineStatus"></p>
       </div>
 
       <!-- Googlログイン -->
@@ -474,7 +494,7 @@
               <button id="tokakiBtn">ト書き行</button>
               <button id="autoMatchBtn">話者割り当て</button>
               <button id="speakRowBtn">🔊 読み上げ</button>
-              <label class="file-btn" id="scriptAudioAddLabel">音源追加<input type="file" id="scriptAudioAddInput" accept="audio/*" multiple hidden></label>
+              <label class="file-btn" id="scriptAudioAddLabel">音源追加（動画可）<input type="file" id="scriptAudioAddInput" accept="audio/*,video/*,.mp4,.m4v,.mov,.webm" multiple hidden></label>
             </div>
             <div id="audioTracksList" class="audio-tracks-list"></div>
             <!-- Ver.9.1：YouTubeの音源を埋め込みプレーヤーで再生しながらタイミングを取る -->
@@ -623,5 +643,8 @@
 
 <script src="default_history.js"></script>
 <script src="script.js"></script>
+<script src="sync.js"></script>
+<script src="offline.js"></script>
+<script src="templatebot.js"></script>
 </body>
 </html>

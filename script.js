@@ -2098,7 +2098,11 @@ function addAudioTrack(file){
 }
 $('#scriptAudioAddInput').addEventListener('change', e=>{
   const files = Array.from(e.target.files||[]);
-  files.forEach(addAudioTrack);
+  // ver.18.7 ①：音声ファイルに加えて、動画ファイル（.mp4／.mov など）も音源として読み込める（動画の音声トラックを再生する）
+  const ok = f => /^(audio|video)\//.test(f.type||'') || /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac|weba|mp4|m4v|mov|webm|ogv|3gp)$/i.test(f.name||'');
+  const bad = files.filter(f=>!ok(f));
+  if(bad.length) alert('音声・動画ファイル以外は読み込めません：\n'+bad.map(f=>f.name).join('\n'));
+  files.filter(ok).forEach(addAudioTrack);
   e.target.value='';
 });
 
@@ -2228,6 +2232,11 @@ function renderAudioTracks(){
     audioEl.preload = 'metadata';
     audioEl.hidden = true;
     row.appendChild(audioEl);
+    // ver.18.7 ①：動画ファイル（特に.mov）はブラウザによって音声を再生できないことがあるため、読み込めなかったときは案内を出す
+    audioEl.addEventListener('error', ()=>{
+      if(audioEl.dataset.warned) return; audioEl.dataset.warned = '1';
+      alert('この音源（動画ファイル）は、このブラウザでは読み込めませんでした。\nMP4（H.264／AAC）や MP3 などに変換して、もう一度追加してください。');
+    });
 
     // 追加要望⑨：一時停止アイコンは「⏸」（異体字セレクタなし）に統一する
     playBtn.addEventListener('click', ()=> togglePlayPauseTrack(track.id));
@@ -2247,6 +2256,7 @@ function renderAudioTracks(){
     });
 
     audioTrackEls[track.id] = {audioEl, row, playBtn};
+    if(window.syncAttachAudio) window.syncAttachAudio(audioEl, track);   // ver.18.7 ⑥：本番同期用に再生イベントを監視
     wrap.appendChild(row);
   });
 }
@@ -2415,7 +2425,7 @@ $('#strobeToggleBtn').addEventListener('click', ()=>{
 
 // ver.18.6 ⑨：サスペンションライト（⑨〜㉒）の指定ボタン。もう一度押すと指定を解除する
 const SUSPENSION_ROWS = [[9,10,11,12,13,14],[15,16,17,18,19,20,21,22]];
-const SUSP_CHAR = n => String.fromCodePoint(0x2460+n-1);   // ⑨(U+2468)〜㉒(U+2475)
+const SUSP_CHAR = n => n<=20 ? String.fromCodePoint(0x2460+n-1) : String.fromCodePoint(0x3251+n-21);   // ⑨〜⑳(U+2468〜2473)、㉑㉒(U+3251〜3252)
 function renderSuspensionButtons(){
   SUSPENSION_ROWS.forEach((nums, i)=>{
     const host = $('#suspensionRow'+(i+1)); if(!host) return;
@@ -4370,59 +4380,194 @@ async function externalizeToZip(zip, counterRef, url, hintExt, meta, label){
     return url;
   }
 }
-async function exportStateAsZip(zipFileName){
-  if(!window.JSZip){ alert('ZIP機能の読み込みに失敗しました（lib/jszip.min.js）。'); return; }
-  const zip = new JSZip();
-  const cloned = JSON.parse(JSON.stringify(state));
-  const counterRef = {n:0};
-
-  // 管理者アセット（img/xxx.png 等）は本来のパスのままZIPへ同梱する
-  const adminPaths = Object.keys(state.adminAssets||{});
-  for(const path of adminPaths){
-    try{
-      const blob = await (await fetch(state.adminAssets[path])).blob();
-      zip.file(path, blob);
-    }catch(e){ console.warn('管理者アセットの同梱に失敗', path, e); }
+/* ============================================================
+   ver.18.7 ⑤：スマホでのZIP保存（サイレント失敗の防止）
+   ・アプリ内ブラウザ（LINE／SNSなど）では保存できないため、検知して標準ブラウザへ案内する
+   ・生成に時間がかかるとタップの有効時間が切れて保存が無言で失敗するため、スマホでは生成後に
+     「保存・共有」ボタンを出し、その“新しいタップ”の中で navigator.share／ダウンロードを起動する
+   ・完了フラグ（チュートリアルの☑など）は、保存の起動がエラーなく終わったあとにだけ立てる
+   ・無圧縮（STORE）で生成し、進捗バーを表示する。大きい場合は事前に警告し、軽量版（音源・動画なし）も選べる
+   ============================================================ */
+const IN_APP_BROWSER_RE = /(Line\/|FBAN|FBAV|FB_IAB|Instagram|Twitter|MicroMessenger|KAKAOTALK|Snapchat|Pinterest|TikTok|musical_ly|; wv\))/i;
+function isInAppBrowser(){ return IN_APP_BROWSER_RE.test(navigator.userAgent||''); }
+function isMobileDevice(){
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent||'') || (navigator.maxTouchPoints>1 && /Mac/i.test(navigator.platform||'')) || window.matchMedia('(max-width:767.98px)').matches;
+}
+function showInAppBrowserNotice(){
+  const url = location.href;
+  alert('このページはアプリ内ブラウザ（LINE・SNSなど）で開かれているため、ファイルを保存できません。\n\n右上のメニュー（︙や共有ボタン）から「Safariで開く」「Chromeで開く」などを選び、標準のブラウザで開き直してください。\n\n（URL：'+url+'）');
+}
+// 進捗バー（フリーズと誤認させないため）
+function zipProgressEl(){
+  let el = document.getElementById('zipProgressBox');
+  if(!el){
+    el = document.createElement('div'); el.id = 'zipProgressBox'; el.className = 'modal-overlay hidden'; el.style.zIndex = 2000;
+    el.innerHTML = '<div class="modal-box" style="max-width:360px;text-align:center;"><p id="zipProgressText" style="margin:0 0 10px;font-weight:700;">ZIPを作成しています…</p>'+
+      '<div style="height:14px;background:var(--border);border-radius:7px;overflow:hidden;"><div id="zipProgressBar" style="height:100%;width:0;background:var(--accent);transition:width .15s;"></div></div>'+
+      '<p id="zipProgressPct" class="hint" style="margin:8px 0 0;">0%</p><p class="hint" style="margin:6px 0 0;">画面を閉じず、そのままお待ちください。</p></div>';
+    document.body.appendChild(el);
   }
-  cloned.adminAssets = {};
-  cloned._adminAssetPaths = adminPaths;
-  // 履歴一覧（バージョン管理メモ）はZIPに保存しない
-  delete cloned.versionMemos;
-  delete cloned.stageMap;   // ver.17.2：ステージ表示の対応表はサイト共通の設定（data.json）なので、プロジェクトのZIPには含めない
-
-  for(const item of (cloned.stageItems||[])){
-    item.src = await externalizeToZip(zip, counterRef, item.src, 'png');
+  return el;
+}
+function setZipProgress(text, pct){
+  const el = zipProgressEl(); el.classList.remove('hidden');
+  const p = Math.max(0, Math.min(100, Math.round(pct||0)));
+  document.getElementById('zipProgressText').textContent = text;
+  document.getElementById('zipProgressBar').style.width = p+'%';
+  document.getElementById('zipProgressPct').textContent = p+'%';
+}
+function hideZipProgress(){ const el = document.getElementById('zipProgressBox'); if(el) el.classList.add('hidden'); }
+// 同梱する音源・動画・画像のおおよその合計サイズ（バイト）を、実際に読み込まずに見積もる
+async function estimateZipBytes(){
+  const urls = [];
+  const add = u => { if(typeof u==='string' && (u.startsWith('blob:') || u.startsWith('data:'))) urls.push(u); };
+  (state.stageItems||[]).forEach(it=>add(it.src));
+  (state.cues||[]).forEach(c=> (c.stageItemsSnapshot||[]).forEach(it=>add(it.src)));
+  (state.audioSources||[]).forEach(t=>add(t.src));
+  add(state.stageVideoOverride); add(state.rehearsalVideoSrc);
+  (state.videoList||[]).forEach(v=>add(v.src));
+  Object.values(state.adminAssets||{}).forEach(add);
+  let total = 0;
+  for(const u of new Set(urls)){
+    if(u.startsWith('data:')){ total += Math.floor(u.length*0.75); continue; }
+    try{ total += (await (await fetch(u)).blob()).size; }catch(e){}
   }
-  for(const cue of (cloned.cues||[])){
-    if(Array.isArray(cue.stageItemsSnapshot)){
-      for(const item of cue.stageItemsSnapshot){
-        item.src = await externalizeToZip(zip, counterRef, item.src, 'png');
+  return total;
+}
+// 生成したZIPを端末へ渡す。スマホでは「新しいタップ」の中で共有／ダウンロードを起動する。成功したら true
+function deliverZipBlob(blob, fileName){
+  return new Promise(resolve=>{
+    const file = (typeof File==='function') ? new File([blob], fileName, {type:'application/zip'}) : null;
+    const canShare = !!(file && navigator.share && navigator.canShare && navigator.canShare({files:[file]}));
+    const doDownload = ()=>{
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = fileName; a.rel = 'noopener'; a.style.display = 'none';
+      document.body.appendChild(a); a.click();
+      setTimeout(()=>{ try{ document.body.removeChild(a); }catch(e){} URL.revokeObjectURL(url); }, 60000);   // 保存の開始に十分な時間をおいてから解放する
+    };
+    if(!isMobileDevice()){
+      try{ doDownload(); resolve(true); }catch(e){ console.warn(e); alert('ZIPの保存を開始できませんでした：'+e.message); resolve(false); }
+      return;
+    }
+    // スマホ：保存用のボタンを出し、そのタップで実行する
+    const ov = document.createElement('div'); ov.className = 'modal-overlay'; ov.style.zIndex = 2100;
+    const mb = (blob.size/1048576).toFixed(1);
+    ov.innerHTML = '<div class="modal-box" style="max-width:360px;"><p style="margin:0 0 6px;font-weight:700;">ZIPの準備ができました（'+mb+'MB）</p>'+
+      '<p class="hint" style="margin:0 0 12px;">下のボタンを押して保存してください。「ファイルに保存」を選ぶと、ファイルアプリに保存されます。</p>'+
+      '<div style="display:flex;flex-direction:column;gap:8px;">'+
+      (canShare ? '<button data-a="share" class="primary-btn">保存・共有する</button>' : '')+
+      '<button data-a="dl" class="'+(canShare?'':'primary-btn')+'">ダウンロードする</button>'+
+      '<button data-a="cancel">保存しない（閉じる）</button></div></div>';
+    const close = ok=>{ try{ document.body.removeChild(ov); }catch(e){} resolve(ok); };
+    ov.addEventListener('click', async ev=>{
+      const b = ev.target.closest('button[data-a]'); if(!b) return;
+      const act = b.dataset.a;
+      if(act==='cancel') return close(false);
+      try{
+        if(act==='share'){ await navigator.share({files:[file], title:fileName}); close(true); }
+        else{ doDownload(); close(true); }
+      }catch(err){
+        if(err && err.name==='AbortError') return;   // 共有シートを閉じただけ：もう一度押せるようにする
+        console.warn(err);
+        alert('保存を開始できませんでした。別の方法（「ダウンロードする」）をお試しください。\n'+(err && err.message ? err.message : err));
+      }
+    });
+    document.body.appendChild(ov);
+  });
+}
+// opts.skipMedia：true のとき、音源・動画を同梱しない軽量版にする。戻り値：保存の起動まで成功したら true
+async function exportStateAsZip(zipFileName, opts){
+  opts = opts || {};
+  if(!window.JSZip){ alert('ZIP機能の読み込みに失敗しました（lib/jszip.min.js）。'); return false; }
+  if(isInAppBrowser()){ showInAppBrowserNotice(); return false; }
+  const mobile = isMobileDevice();
+  const WARN_BYTES = mobile ? 150*1048576 : 500*1048576;
+  if(!opts.skipMedia){
+    let est = 0; try{ est = await estimateZipBytes(); }catch(e){}
+    if(est > WARN_BYTES){
+      const mb = Math.round(est/1048576);
+      if(!confirm(`容量が大きいため（約${mb}MB）、端末が重くなったり、途中で止まったりする可能性があります。続行しますか？\n\n［OK］このまま出力する\n［キャンセル］${mobile ? '次の画面で、音源・動画を含めない軽量版を選べます' : '中止する'}`)){
+        if(mobile && confirm('音源・動画を含めない「軽量版ZIP」で出力しますか？\n（画像とデータだけを保存します。音源・動画は読み込み直しが必要です）')) opts.skipMedia = true;
+        else return false;
       }
     }
   }
-  for(const track of (cloned.audioSources||[])){
-    track.src = await externalizeToZip(zip, counterRef, track.src, 'mp3', track, '音源');   // ver.17.2：ファイルの種類（mime）も記録する
-  }
-  cloned.stageVideoOverride = await externalizeToZip(zip, counterRef, cloned.stageVideoOverride, 'mp4');
-  // 追加要望⑦：動画タブの動画もZIPに同梱する
-  // ver.15.2：動画タブの複数動画もZIPへ同梱する（現在の動画は一覧側と同じファイルを使い、二重に入れない）
-  let curVideoMarker = null;
-  for(const v of (cloned.videoList||[])){
-    v.src = await externalizeToZip(zip, counterRef, v.src, 'mp4');
-    if(v.id && v.id===cloned.rehearsalVideoId) curVideoMarker = v.src;
-  }
-  cloned.rehearsalVideoSrc = (curVideoMarker!=null) ? curVideoMarker : await externalizeToZip(zip, counterRef, cloned.rehearsalVideoSrc, 'mp4');
+  const zip = new JSZip();
+  const cloned = JSON.parse(JSON.stringify(state));
+  const counterRef = {n:0};
+  let blob = null, ok = false;
+  try{
+    setZipProgress('ファイルを集めています…', 2);
+    // 管理者アセット（img/xxx.png 等）は本来のパスのままZIPへ同梱する
+    const adminPaths = Object.keys(state.adminAssets||{});
+    for(const path of adminPaths){
+      try{
+        const b = await (await fetch(state.adminAssets[path])).blob();
+        zip.file(path, b);
+      }catch(e){ console.warn('管理者アセットの同梱に失敗', path, e); }
+    }
+    cloned.adminAssets = {};
+    cloned._adminAssetPaths = adminPaths;
+    // 履歴一覧（バージョン管理メモ）はZIPに保存しない
+    delete cloned.versionMemos;
+    delete cloned.stageMap;   // ver.17.2：ステージ表示の対応表はサイト共通の設定（data.json）なので、プロジェクトのZIPには含めない
 
-  zip.file('data.json', JSON.stringify(cloned, null, 2));
-  const blob = await zip.generateAsync({type:'blob'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = zipFileName || 'stage_planner_data.zip';
-  a.click();
+    for(const item of (cloned.stageItems||[])){
+      item.src = await externalizeToZip(zip, counterRef, item.src, 'png');
+    }
+    for(const cue of (cloned.cues||[])){
+      if(Array.isArray(cue.stageItemsSnapshot)){
+        for(const item of cue.stageItemsSnapshot){
+          item.src = await externalizeToZip(zip, counterRef, item.src, 'png');
+        }
+      }
+    }
+    setZipProgress('音源・動画を集めています…', 10);
+    if(opts.skipMedia){
+      // 軽量版：音源・動画は同梱しない（読み込み直しが必要）
+      (cloned.audioSources||[]).forEach(t=>{ t.src = ''; });
+      cloned.stageVideoOverride = '';
+      (cloned.videoList||[]).forEach(v=>{ v.src = ''; });
+      cloned.rehearsalVideoSrc = '';
+    }else{
+      for(const track of (cloned.audioSources||[])){
+        track.src = await externalizeToZip(zip, counterRef, track.src, 'mp3', track, '音源');   // ver.17.2：ファイルの種類（mime）も記録する
+      }
+      cloned.stageVideoOverride = await externalizeToZip(zip, counterRef, cloned.stageVideoOverride, 'mp4');
+      // 追加要望⑦：動画タブの動画もZIPに同梱する
+      // ver.15.2：動画タブの複数動画もZIPへ同梱する（現在の動画は一覧側と同じファイルを使い、二重に入れない）
+      let curVideoMarker = null;
+      for(const v of (cloned.videoList||[])){
+        v.src = await externalizeToZip(zip, counterRef, v.src, 'mp4');
+        if(v.id && v.id===cloned.rehearsalVideoId) curVideoMarker = v.src;
+      }
+      cloned.rehearsalVideoSrc = (curVideoMarker!=null) ? curVideoMarker : await externalizeToZip(zip, counterRef, cloned.rehearsalVideoSrc, 'mp4');
+    }
+
+    zip.file('data.json', JSON.stringify(cloned, null, 2));
+    setZipProgress('ZIPを作成しています…', 20);
+    // 無圧縮（STORE）：CPU負荷とメモリ消費を抑える
+    blob = await zip.generateAsync({type:'blob', compression:'STORE', streamFiles:true}, meta=> setZipProgress('ZIPを作成しています…', 20 + meta.percent*0.8));
+    hideZipProgress();
+    ok = await deliverZipBlob(blob, zipFileName || 'stage_planner_data.zip');
+  }catch(err){
+    hideZipProgress();
+    const msg = (err && err.message) ? err.message : String(err);
+    const oom = /memory|allocation|quota|Array buffer|RangeError/i.test(msg) || (err && err.name==='RangeError');
+    alert(oom
+      ? 'メモリが足りず、ZIPを作成できませんでした。\n音源・動画が大きい場合は、「ZIP出力」で容量の警告が出たときに軽量版（音源・動画なし）を選ぶか、PCのブラウザで出力してください。'
+      : 'ZIP出力に失敗しました：'+msg);
+    ok = false;
+  }finally{
+    hideZipProgress();
+    blob = null;   // 参照を手放してメモリを解放しやすくする（ObjectURLは保存開始後に解放）
+  }
   if(counterRef.failed && counterRef.failed.length){
     alert(`⚠ ${counterRef.failed.length}件のファイル（${Array.from(new Set(counterRef.failed)).join('・')}）を、ZIPに入れることができませんでした。\n` +
       'ページを再読み込みすると、追加した音源・動画は読み込み直しが必要になります。\n「音源追加」「動画ファイル選択」でもう一度追加してから、ZIP出力をやり直してください。');
   }
+  return ok;
 }
 // opts：{kind:'audio'|'video', mime:記録されていた種類, as:'bloburl'}
 //  ・音源／動画は、ファイルの種類（MIMEタイプ）を付けて復元する（付けないと application/octet-stream になり、ブラウザが再生できない）
@@ -4649,8 +4794,8 @@ async function runZipExportWithGroupName(){
     bulkSyncCuesToSub();
     bulkSyncCfxToEffect();
     saveState();
-    await exportStateAsZip(base + '.zip');
-    guideZipExported = true;
+    const done = await exportStateAsZip(base + '.zip');
+    if(done) guideZipExported = true;   // ver.18.7 ⑤：保存の起動がエラーなく終わったときだけ「出力済み」にする
   }catch(err){
     alert('ZIP出力に失敗しました: '+err.message);
   }
@@ -5834,3 +5979,25 @@ document.addEventListener('DOMContentLoaded', async ()=>{
   }catch(e){}
 });
 
+
+
+/* ver.18.7 ⑤：アプリ内ブラウザ（LINE・SNS）で開かれているときは、標準ブラウザで開くよう案内する */
+(function(){
+  if(!isInAppBrowser()) return;
+  const bar = document.createElement('div');
+  bar.style.cssText = 'position:sticky;top:0;z-index:3000;background:#fff3cd;color:#5c4400;border-bottom:1px solid #e0c96a;padding:8px 10px;font-size:13px;line-height:1.5;';
+  bar.innerHTML = '⚠ アプリ内ブラウザで開かれています。ファイルの保存ができないため、<b>SafariやChromeなどの標準ブラウザで開いてください</b>。 ';
+  const btn = document.createElement('button'); btn.textContent = 'URLをコピー'; btn.style.cssText = 'margin-left:6px;padding:3px 8px;';
+  btn.addEventListener('click', ()=>{ (navigator.clipboard ? navigator.clipboard.writeText(location.href) : Promise.reject()).then(()=>{ btn.textContent = 'コピーしました'; }).catch(()=>{ prompt('このURLをコピーして、標準ブラウザで開いてください', location.href); }); });
+  bar.appendChild(btn);
+  document.body.insertBefore(bar, document.body.firstChild);
+})();
+
+
+/* ver.18.7 ⑤：画面の横幅が768px未満のときは body に mobile-mode を付ける（CSSの@mediaと同じ基準。JSから判定したいとき用） */
+(function(){
+  const mq = window.matchMedia('(max-width:767.98px)');
+  const apply = ()=> document.body.classList.toggle('mobile-mode', mq.matches);
+  apply();
+  if(mq.addEventListener) mq.addEventListener('change', apply); else if(mq.addListener) mq.addListener(apply);
+})();

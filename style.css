@@ -519,3 +519,78 @@ body.locked .cue-table tr.cue-row.cue-strobe-eff2:not(.cue-row-reflected):not(.c
   background:repeating-linear-gradient(135deg,#ffffff 0,#ffffff 7px,#ffd400 7px,#ffd400 14px);color:#1a1a1a;font-weight:600;}
 body.locked .cue-table tr.cue-row.cue-strobe-eff1 td,
 body.locked .cue-table tr.cue-row.cue-strobe-eff2 td{background:transparent;}
+
+/* ============================================================
+   ver.18.7 ⑤：スマートフォン用画面モード（画面の横幅が768px未満のとき自動で切り替わる）
+   ・既存の画面構成は変えず、縦画面でも押しやすいように配置・余白・文字サイズだけを調整する
+   ============================================================ */
+@media (max-width:767.98px){
+  :root{ --cast-w-closed:34px; --cast-w-open:min(86vw,320px); }
+  html{ -webkit-text-size-adjust:100%; }
+  body{ font-size:14px; }
+  /* 入力欄は16px未満だとiOSで拡大表示されるため、16pxにそろえる */
+  input[type=text],input[type=number],input[type=password],input[type=search],textarea,select{ font-size:16px; }
+  button,.file-btn,select{ min-height:36px; }
+
+  /* ヘッダー：折り返して高さを自動にする（固定高さのままだと内容がはみ出す） */
+  header{ height:auto; min-height:var(--header-h); padding:6px 8px; position:relative; row-gap:4px; }
+  header h1{ font-size:14px; }
+  .header-left,.header-center,.header-right{ flex-wrap:wrap; }
+  .header-center{ order:3; width:100%; justify-content:center; }
+  .header-right{ margin-left:auto; justify-content:flex-end; }
+  header button,.file-btn{ font-size:13px; padding:6px 10px; }
+  .stopwatch{ font-size:15px; min-width:64px; }
+  .version-memo-display{ display:none; }
+  #tutorialBtn{ font-size:12px; }
+  .settings-menu{ right:0; left:auto; min-width:60vw; max-width:92vw; }
+  .settings-menu button{ padding:10px; font-size:14px; }
+
+  #versionMemoBar{ margin-left:var(--cast-w-closed); width:calc(100% - var(--cast-w-closed)); padding:6px 8px; }
+  body.cast-open #versionMemoBar{ margin-left:var(--cast-w-closed); width:calc(100% - var(--cast-w-closed)); }
+  #versionMemoBar input{ min-width:0; width:100%; flex:1 1 100%; }
+
+  /* メイン：縦に積み、ページ全体でスクロールする（各エリアを固定高さにしない） */
+  #mainLayout{ height:auto; min-height:0; flex-direction:column; margin-left:var(--cast-w-closed); }
+  body.cast-open #mainLayout{ margin-left:var(--cast-w-closed); }   /* 配役パネルは重ねて表示する */
+  .content-area{ flex:none; overflow:visible; padding:8px; margin:4px 4px 4px 2px; }
+  #stageArea{ order:-1; }
+  body.locked #stageArea{ position:sticky; top:0; z-index:20; }   /* 本番モードのときだけ、ステージを上に固定して一覧を見ながら確認できる */
+  #stagePreview,.stage-preview{ max-width:100%; width:100%; }
+  .stage-controls{ display:flex; gap:6px; }
+  .stage-controls .stage-btn{ flex:1; padding:10px 4px; }
+  .stage-color-section{ flex-wrap:wrap; gap:6px; }
+  .color-toggle-row{ flex-wrap:wrap; gap:6px; }
+  .side-btn-group{ flex-direction:row; gap:6px; flex-wrap:wrap; }
+  .custom-effect-row{ justify-content:flex-start; }
+  .susp-row{ justify-content:flex-start; }
+  .susp-btn{ min-width:40px; min-height:40px; }
+
+  /* タブ・ボタン列は横にはみ出さず、折り返す／横スクロールできるようにする */
+  .tab-row,.tab-bar,.other-tab-bar,.dm-tab-bar,.conv-tab-bar{ display:flex; flex-wrap:wrap; gap:4px; }
+  .tab-btn,.other-tab-btn,.dm-tab-btn,.conv-tab-btn{ flex:1 1 auto; padding:8px 6px; font-size:13px; }
+
+  /* 一覧テーブル：横スクロールできるようにして、文字は少し小さくする */
+  .cue-table-wrap,.table-wrap{ overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  .cue-table{ font-size:11px; min-width:520px; }
+  .cue-table th,.cue-table td{ padding:5px 3px; }
+  .cue-main-table{ min-width:560px; }
+
+  /* 本番モード：ステージを上、Cue一覧を下に縦並びにする */
+  body.locked .game-mode-flex{ display:block; }
+  body.locked .game-mode-flex .game-primary,
+  body.locked .game-mode-flex .game-cue-panel{ flex:none; max-width:100%; width:100%; }
+  body.locked .game-cue-panel .cue-table{ min-width:0; }
+  body.locked .cue-table th:nth-child(n+5),body.locked .cue-table td:nth-child(n+5){ display:none; }
+  body.locked .game-cue-panel .cue-table th,body.locked .game-cue-panel .cue-table td{ font-size:13px; padding:6px 2px; }
+  #gameHitBtn{ min-height:64px; }
+
+  /* モーダル・チュートリアル */
+  .modal-box{ width:96%; max-width:96vw; padding:16px; max-height:92vh; }
+  #tutorialModal .modal-box{ max-width:92vw; }
+  .choice-row{ gap:8px; }
+  .primary-btn{ padding:12px; }
+
+  /* 配役パネル：閉じているときは細いバー、開くと画面の大半に重ねて表示 */
+  .cast-panel{ z-index:60; }
+  .cast-row input[type=text]{ width:90px; }
+}
