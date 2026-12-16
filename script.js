@@ -3463,14 +3463,16 @@ function currentLineText(){
   return '';
 }
 // 要件⑦：Cue一覧の並び順に沿って Fader 列へ 1→2→…→9→0 を再割当てする
+// ver.19.10：Cue一覧のFader（自動割り当て）は 3,4,…,9,0,1,2,3,4,…,9,0 の18個を繰り返す（順番は従来どおり上から1,2,3…）
+const FADER_SEQ = ['3','4','5','6','7','8','9','0','1','2','3','4','5','6','7','8','9','0'];
 function reassignFaderFrom(startIndex, startDigit){
-  let cursor = startDigit ? DIGIT_CYCLE.indexOf(startDigit) : 0;
+  let cursor = startDigit ? FADER_SEQ.indexOf(startDigit) : (startIndex>0 ? FADER_SEQ.indexOf(state.cues[startIndex-1].fader)+1 : 0);
   if(cursor<0) cursor = 0;
   for(let i=startIndex;i<state.cues.length;i++){
     const c = state.cues[i];
     if(startDigit && i===startIndex){ c.faderManual = true; }
-    else if(c.faderManual && DIGIT_CYCLE.includes(c.fader)) cursor = DIGIT_CYCLE.indexOf(c.fader);   // 手動で設定した番号は維持
-    c.fader = DIGIT_CYCLE[cursor % DIGIT_CYCLE.length];
+    else if(c.faderManual && FADER_SEQ.includes(c.fader)) cursor = FADER_SEQ.indexOf(c.fader);   // 手動で設定した番号は維持
+    c.fader = FADER_SEQ[cursor % FADER_SEQ.length];
     cursor++;
   }
 }
@@ -3478,8 +3480,8 @@ function reassignFaderFrom(startIndex, startDigit){
 function markManualFaders(){
   let cursor = 0;
   state.cues.forEach(c=>{
-    const i = DIGIT_CYCLE.indexOf(c.fader);
-    if(i>=0 && i!==cursor%10){ c.faderManual = true; cursor = i; }
+    const i = FADER_SEQ.indexOf(c.fader);
+    if(i>=0 && c.fader!==FADER_SEQ[cursor%FADER_SEQ.length]){ c.faderManual = true; cursor = i; }
     cursor++;
   });
 }
@@ -3500,8 +3502,21 @@ function ensureDefaultCues(){
     strobe:'なし', fade:FADE_LABEL.none, fader:'1', source:'default'
   })).concat(state.cues.filter(c=>!c.fixed));
   reassignFaderFrom(0);
+  enforceFixedOrder();
   state.cues.forEach((c,i)=>{ c.orderNum = i+1; });
   state.defaultCuesReady = true;
+}
+// ver.19.10：「登場」「あいさつ」は先頭、「退場」は常に最下行。並びが変わったら順番とFaderを振り直す
+function enforceFixedOrder(){
+  if(!Array.isArray(state.cues)) return;
+  const exit = state.cues.filter(c=>c.fixed && c.id==='fixed-exit');
+  const head = state.cues.filter(c=>c.fixed && c.id!=='fixed-exit');
+  const body = state.cues.filter(c=>!c.fixed);
+  const next = head.concat(body, exit);
+  if(next.length===state.cues.length && next.every((c,i)=>c===state.cues[i])) return;
+  state.cues = next;
+  reassignFaderFrom(0);
+  state.cues.forEach((c,i)=>{ c.orderNum = i+1; });
 }
 function normalCues(){ return state.cues.filter(c=>!c.fixed); }
 // ログアウト中のデフォルト3行の秒数は「-」固定
@@ -3518,7 +3533,9 @@ function fillLoadedDefaults(data){
 //   順番（orderNum）は並べ替え後の上から1,2,3…で振り直す。ログイン中のFader番号（手動設定）は触らない。
 function sortCuesBySec(){
   state.cues.sort((a,b)=>{
-    if(a.fixed || b.fixed) return (a.fixed?0:1) - (b.fixed?0:1);
+    const ra = (a.fixed && a.id==='fixed-exit') ? 2 : (a.fixed ? 0 : 1), rb = (b.fixed && b.id==='fixed-exit') ? 2 : (b.fixed ? 0 : 1);
+    if(ra!==rb) return ra-rb;
+    if(a.fixed && b.fixed) return 0;
     const av = parseFloat(a.sec), bv = parseFloat(b.sec);
     const aNan = isNaN(av), bNan = isNaN(bv);
     if(aNan && bNan) return 0;
@@ -4256,6 +4273,7 @@ function reflectCueForGame(cue){
 
 function renderCueTable(){
   ensureCueIds();
+  enforceFixedOrder();
   // 表示前に、fader未設定の行があれば連番を振っておく
   if(state.cues.some(c=>!c.fader)) reassignFaderFrom(0);
   if(!state.loggedIn) ensureOrderNums();
@@ -4278,8 +4296,6 @@ function renderCueTable(){
       if(nextPendingCue && c===nextPendingCue) tr.classList.add('cue-row-timing-next');
       // 追加要望⑤：本番モードで反映済みの行はグレー表示にする
       if(state.locked && isReflected(c)) tr.classList.add('cue-row-reflected');
-      // ver.19.10：本番モードのCue一覧は、Fader（順番）3番以降だけ表示する（1・2番目の行は非表示。行の並びは変えない）
-      if(state.locked && idx<2) tr.style.display='none';
       // 追加要望⑨：音源再生／一時停止に連動して対応行を一時的に強調表示する（表示のみ・データは変更しない）
       const audioHighlighted = audioHighlightCueId!=null && c.id===audioHighlightCueId;
       if(audioHighlighted) tr.classList.add('cue-row-audio-highlight');
@@ -4306,7 +4322,7 @@ function renderCueTable(){
         faderTd.contentEditable = 'true';
         faderTd.addEventListener('blur', ()=>{
           const v = (faderTd.textContent||'').trim();
-          if(DIGIT_CYCLE.includes(v) && v!==c.fader){
+          if(FADER_SEQ.includes(v) && v!==c.fader){
             reassignFaderFrom(idx, v);
             renderCueTable();
             saveState();
@@ -4575,7 +4591,7 @@ function importSheetCsv(text){
     };
   });
   // Fader（順番）が読み込んだCSVに無い、または重複・不正のときは、連番を振り直す
-  if(state.cues.some(c=>!DIGIT_CYCLE.includes(c.fader))) reassignFaderFrom(0);
+  if(state.cues.some(c=>!FADER_SEQ.includes(c.fader))) reassignFaderFrom(0);
   markManualFaders();
   state.cues.forEach((c,i)=>{ c.orderNum = i+1; });
   state.defaultCuesReady = false;
