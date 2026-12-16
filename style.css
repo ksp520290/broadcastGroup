@@ -625,3 +625,7 @@ body:not(.logged-in) .stage-btn[data-stage="shokunin"]{display:none;}
 .cast-menu{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 2px 2px;margin-top:2px;border-top:1px dashed var(--border);}
 /* ver.19.9 ⑨：台本本文だけをスクロールさせ、あいさつ／最後の一言は固定のままにする */
 .script-editor{max-height:60vh;}
+
+/* ver.20.2：本番モードのフェード縞模様。行の背景色はそのまま、縞だけ重ねる */
+body.locked .cue-table tr.cue-row.cue-fade-in td{background-image:repeating-linear-gradient(135deg, rgba(128,128,128,.32) 0 4px, transparent 4px 10px);}
+body.locked .cue-table tr.cue-row.cue-fade-out td{background-image:repeating-linear-gradient(45deg, rgba(128,128,128,.32) 0 4px, transparent 4px 10px);}

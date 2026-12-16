@@ -179,6 +179,7 @@
         <button class="conv-tab-btn" data-conv-tab="csvimport">CSV入力</button>
         <button class="conv-tab-btn" data-conv-tab="csvexport">CSV出力</button>
         <button class="conv-tab-btn" data-conv-tab="voice">音声調整</button>
+        <button class="conv-tab-btn" data-conv-tab="datajson">data.json</button>
       </div>
 
       <!-- 直接書き込み（GitHub） -->
@@ -298,6 +299,12 @@
 
       <!-- CSV出力（追加要望⑦：SUB／Effect方式は廃止し、スプレッドシート用／テンプレ変換用の2択に一本化） -->
       <!-- 音声調整（ver.19.9 ④：「その他」から便利機能へ移動） -->
+      <div class="conv-pane hidden" id="convPane_datajson">
+        <p class="hint">テンプレ・フェーダー・Sub・Effect・ステージ表示の対応表などの設定を、data.json としてパソコンに保存／読み込みできます。</p>
+        <button id="dataJsonExportBtn" class="primary-btn">data.json を出力</button>
+        <label class="file-btn">data.json を読み込む<input type="file" id="dataJsonImportInput" accept=".json,application/json" hidden></label>
+      </div>
+
       <div class="conv-pane hidden" id="convPane_voice">
     <p class="hint">VOICEVOX／COEIROINK など、VOICEVOX互換APIを持つ無料の音声合成エンジンをWebサーバーとして起動し、そのURLを指定してください。サーバーが未設定の場合や通信エラー時は、自動的にブラウザ標準の読み上げ機能（Web Speech API）に切り替わります。</p>
       <label class="voice-settings-row">TTSサーバーURL
@@ -496,7 +503,7 @@
               <button id="scriptCueBtn" class="cue-record-btn">📍 Cue記録</button>
               <select class="cue-rec-mode cue-record-extra" title="Cue記録の方式">
                 <option value="now">今の秒数で記録</option>
-                <option value="order">順番だけ記録</option>
+                <option value="order" selected>順番だけ記録</option>
               </select>
               <button id="rubyBtn">ルビ付与</button>
               <button id="tokakiBtn">ト書き行</button>
@@ -535,7 +542,7 @@
           <button id="videoCueBtn" class="cue-record-btn">📍 Cue記録</button>
           <select class="cue-rec-mode cue-record-extra" title="Cue記録の方式">
             <option value="now">今の秒数で記録</option>
-            <option value="order">順番だけ記録</option>
+            <option value="order" selected>順番だけ記録</option>
           </select>
           <label class="file-btn" id="videoFileLabel">動画ファイル選択<input type="file" id="videoInput" accept="video/*" multiple hidden></label><span id="videoSwitchList" class="video-switch-list"></span>
           <div class="timing-host"></div>
@@ -561,7 +568,7 @@
         <button id="cueTabAddBtn" class="cue-record-btn">📍 Cue記録</button>
         <select class="cue-rec-mode cue-record-extra" title="Cue記録の方式">
           <option value="now">今の秒数で記録</option>
-          <option value="order">順番だけ記録</option>
+          <option value="order" selected>順番だけ記録</option>
         </select>
       </div>
       <div class="timing-host"></div>

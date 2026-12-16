@@ -218,7 +218,8 @@ let state = {
   // 今回つくるもの（'song'=台本あり（歌・演劇など） | 'other'=台本なし（ダンス・楽器演奏など））。初期設定で選び、チュートリアルのページ3以降が切り替わる
   projectKind:null,
   // Ver.9.1：Cue記録の方式（'now'=今の秒数で記録 | 'order'=順番だけ記録し、秒数は「今」ボタンで後から確定）
-  cueRecordMode:'now',
+  cueRecordMode:'order',
+  orderDefaultApplied:false,   // ver.20.3：保存済みデータも一度だけ「順番だけ記録」にする
   // Ver.9.1：YouTube埋め込み（再生しながらタイミングを取る用。音源のダウンロードは行わない）
   youtubeUrl:'',
   youtubeId:'',
@@ -803,7 +804,7 @@ function buildGeneralTutorialSteps(){
   }
 
   add(4, '照明のイメージを作る',
-    '「Cue記録」の横のメニューを「順番だけ記録（秒数は後で）」にしてください。この方式では、再生位置ではなく「順番」を先に決めておき、タイミングは後で指定します。',
+    '「Cue記録」の横のメニューが「順番だけ記録」になっていることを確認してください（最初からこの設定です）。この方式では、再生位置ではなく「順番」を先に決めておき、タイミングは後で指定します。',
     {target:`#tab-${recTab} .cue-rec-mode`, place:'below-left-pane', onEnter:()=>guideSwitchTab(recTab),
      check:()=>guideCheck(state.cueRecordMode==='order', '「順番だけ記録」になっています', '「順番だけ記録（秒数は後で）」を選んでください')});
   add(4, '照明のイメージを作る',
@@ -2114,6 +2115,12 @@ $('#speakRowBtn').addEventListener('click', ()=>{
   if(isReading){ stopReading(); return; }
   startReadAloud();
 });
+// ver.20.3：Ctrl＋Space で選択範囲の読み上げを開始／停止
+document.addEventListener('keydown', e=>{
+  if(!e.ctrlKey || e.code!=='Space' || e.repeat || e.isComposing) return;
+  e.preventDefault();
+  $('#speakRowBtn').click();
+});
 // ver.18.10 要件⑤：opt.remembered＝タイミングモードで記憶した範囲を読む／opt.onDone＝読み終えた後の処理
 function startReadAloud(opt){
   opt = opt || {};
@@ -2134,7 +2141,7 @@ function startReadAloud(opt){
   const queue = [];
   targets.forEach(line=>{
     if(line.classList && line.classList.contains('tokaki')) return;
-    if(allCount>1 && !line.dataset.mic) return;
+    if(!line.dataset.mic) return;   // ver.20.3：話者が割り当てられていない行は読まない
     const fullText = extractReadableText(line).trim();
     const readable = fullText.replace(SPEAKER_PREFIX_RE,'').trim();
     if(readable) queue.push({text:readable, fullText, line});
@@ -3554,6 +3561,14 @@ function fillLoadedDefaults(data){
 
 // ver.19.9 ⑦：秒数順に並べ替える（デフォルト3行は常に先頭、数値は昇順、「-」は後ろ）。
 //   順番（orderNum）は並べ替え後の上から1,2,3…で振り直す。ログイン中のFader番号（手動設定）は触らない。
+// ver.20.3：音源の番号（①=0, ②=1…）。音源なしは番号付きの後ろ
+function cueAudioNo(c){
+  const a = String(c.audio||'');
+  const i = (state.audioSources||[]).findIndex(t=>t.name && t.name===a);
+  if(i>=0) return i;
+  for(let k=0;k<50;k++) if(circledIndex(k)===a) return k;
+  return 999;
+}
 function sortCuesBySec(){
   state.cues.sort((a,b)=>{
     const rank = c=> c.id==='fixed-exit' ? 2 : (c.fixed ? 0 : 1);   // 退場は常に最後
@@ -3563,7 +3578,7 @@ function sortCuesBySec(){
     if(aNan && bNan) return 0;
     if(aNan) return 1;
     if(bNan) return -1;
-    return av-bv;
+    return (cueAudioNo(a)-cueAudioNo(b)) || (av-bv);   // 音源番号 → 秒数
   });
   state.cues.forEach((c,i)=>{ c.orderNum = i+1; });
 }
@@ -3737,7 +3752,7 @@ function currentAudioLabelForCue(){
 
 /* ---------- Cue記録の方式 ---------- */
 function syncCueRecModeUI(){
-  $all('.cue-rec-mode').forEach(sel=>{ sel.value = state.cueRecordMode || 'now'; });
+  $all('.cue-rec-mode').forEach(sel=>{ sel.value = state.cueRecordMode || 'order'; });
   $all('.cue-record-btn').forEach(b=> b.classList.toggle('order-mode', state.cueRecordMode==='order'));
 }
 
@@ -3866,7 +3881,7 @@ function timingNow(){
   timingHistory.push(cue.id);
   // 直前（上）のCueより早い秒数になった場合は注意を出す（並び順は変えない）
   const prev = state.cues.slice(0, idx).reverse().find(c=>!isPendingCue(c));
-  timingNotice = (prev && parseFloat(prev.sec) > t) ? `⚠ ${idx+1}件目は、前のCueより早い秒数（${cue.sec}秒）になっています。必要なら「↩ 1つ戻す」で取り消してください。` : '';
+  timingNotice = (prev && prev.audio===cue.audio && parseFloat(prev.sec) > t) ? `⚠ ${idx+1}件目は、前のCueより早い秒数（${cue.sec}秒）になっています。必要なら「↩ 1つ戻す」で取り消してください。` : '';
   try{ applyCueToStage(cue); }catch(e){ console.warn(e); }   // 確定したCueの照明をステージ画面で確認できるように反映する
   sortCuesBySec();   // ver.19.9 ⑦：「今」の直後も秒数順に並べ替え、順番を振り直す
   renderCueTable();
@@ -4308,6 +4323,7 @@ function renderCueTable(){
 
     // 追加要望③：ログイン状態に応じてヘッダー表示を「Fader」⇔「順番」に切り替える
     // 追加要望④：本番モード中はFader列見出しを「F」に短縮する
+    document.body.classList.toggle('hide-audio-col', !!(timingModeOn || state.locked));   // 音源列はタイミング／本番モードだけ隠す
     const headerEl = document.getElementById(FADER_HEADER_IDS[id]);
     if(headerEl) headerEl.textContent = state.locked ? 'F' : 'Fader';
 
@@ -4318,6 +4334,12 @@ function renderCueTable(){
       tr.className='cue-row';
       if(isPendingCue(c)) tr.classList.add('cue-row-pending');
       if(nextPendingCue && c===nextPendingCue) tr.classList.add('cue-row-timing-next');
+      // ver.20.2：本番モードはフェードの向きを縞模様で表示（イン「／」、アウト「＼」）
+      if(state.locked){
+        const fade = String(c.fade||'');
+        if(fade.includes('フェードイン')) tr.classList.add('cue-fade-in');
+        else if(fade.includes('フェードアウト')) tr.classList.add('cue-fade-out');
+      }
       // 追加要望⑤：本番モードで反映済みの行はグレー表示にする
       if(state.locked && isReflected(c)) tr.classList.add('cue-row-reflected');
       // 追加要望⑨：音源再生／一時停止に連動して対応行を一時的に強調表示する（表示のみ・データは変更しない）
@@ -5359,6 +5381,7 @@ function ensureDataShapes(){
   }else{
     state.stageMap = null;
   }
+  if(!state.orderDefaultApplied){ state.cueRecordMode='order'; state.orderDefaultApplied=true; }
   ensureDefaultCues();
   // Ver.8.1 §9-2：同一サイクル内の自己衝突回避用の一時フィールド（値の初期化のみ、リセットはapplyDataJson等で行う）
   if(state.cfxOwnedNo===undefined) state.cfxOwnedNo = null;
@@ -5977,6 +6000,22 @@ $('#dataJsonReloadBtn').addEventListener('click', async ()=>{
   }else{
     alert('data.json を読み込めませんでした（ファイルが無い、またはfile://で開いている可能性があります）。');
   }
+});
+// ver.20.3：便利機能→data.json（ローカルファイルの出力と読み込み）
+$('#dataJsonExportBtn').addEventListener('click', async ()=>{
+  await saveJsonToFile('data.json', JSON.stringify(buildDataJsonPayload(), null, 2));
+});
+$('#dataJsonImportInput').addEventListener('change', async e=>{
+  const file = e.target.files[0]; e.target.value = '';
+  if(!file) return;
+  let json;
+  try{ json = JSON.parse((await file.text()).replace(/^\uFEFF/,'')); }
+  catch(err){ alert('JSONとして読み込めませんでした。ファイルを確認してください。'); return; }
+  if(!confirm(`「${file.name}」の内容で、テンプレ・フェーダー・Sub・Effect などの設定を上書きします。よろしいですか？`)) return;
+  if(!applyDataJson(json)){ alert('data.json の項目が見つかりませんでした。'); return; }
+  state._dataSeeded = true;
+  saveState(); renderDataManager(); renderCueTable(); syncCfxNoInputs(); renderCustomFxTable(); updateStagePreviewMedia();
+  alert('data.json を読み込みました。');
 });
 $('#adminJsonSaveBtn').addEventListener('click', async ()=>{
   await persistAdminsToAdminJson();
