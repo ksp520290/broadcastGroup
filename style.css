@@ -605,3 +605,23 @@ body.locked .cue-table tr.cue-row.cue-strobe-eff2 td{background:transparent;}
 .hist-audio-row span:first-child{flex:1;}
 .hist-audio-row.current{font-weight:bold;}
 @media print{ .extra-line{display:none !important;} }
+
+/* ver.18.10 要件①：タイミング／本番モードは「音源」列を隠し、「秒数」列を広げる */
+body.hide-audio-col table:has(th[id^="faderHeader"]) tr > :nth-child(3){ display:none; }
+body.hide-audio-col table:has(th[id^="faderHeader"]) tr > :nth-child(2){ min-width:8.5em; }
+
+/* ver.19.8 ②：職人ボタンはログイン時のみ */
+body:not(.logged-in) .stage-btn[data-stage="shokunin"]{display:none;}
+
+/* ver.19.8 ④：音源ポップアップ */
+.modal-overlay.hist-pop{background:transparent;pointer-events:none;}
+.hist-pop .modal-box{pointer-events:auto;position:relative;box-shadow:0 4px 24px rgba(0,0,0,.4);}
+.hist-pop h3{cursor:move;touch-action:none;padding-right:72px;}
+.hist-pop .hist-min{position:absolute;top:8px;right:48px;}
+.hist-pop .modal-box.minimized > h3 + div{display:none;}
+
+/* ver.19.9 ⑩：配役の「︙」メニュー */
+.cast-more-btn{cursor:pointer;border:1px solid var(--border);border-radius:4px;background:var(--bg);color:var(--fg);padding:2px 6px;font-size:14px;line-height:1;margin-left:auto;}
+.cast-menu{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 2px 2px;margin-top:2px;border-top:1px dashed var(--border);}
+/* ver.19.9 ⑨：台本本文だけをスクロールさせ、あいさつ／最後の一言は固定のままにする */
+.script-editor{max-height:60vh;}

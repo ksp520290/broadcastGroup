@@ -55,9 +55,10 @@
     });
   }
   function close(){
-    if(isPlaying() && !confirm('音源が停止しますが消しますか？')) return;
+    if(!confirm('音源が停止しますが消しますか？')) return;
     cache.forEach(e=>{ e.audio.pause(); e.audio.currentTime = 0; });
     modal.classList.add('hidden');
+    window.__histAudioShown = null;
   }
   function build(){
     if(modal) return;
@@ -68,11 +69,22 @@
     titleEl = modal.querySelector('h3');
     list = modal.querySelector('h3 + div');
     modal.querySelector('.modal-close-x').addEventListener('click', close);
-    modal.addEventListener('click', e=>{ if(e.target===modal) close(); });
-    document.addEventListener('keydown', e=>{ if(e.key==='Escape' && !modal.classList.contains('hidden')) close(); });
+    modal.classList.add('hist-pop');
+    const box = modal.querySelector('.modal-box'), head = modal.querySelector('h3');
+    const min = document.createElement('button');
+    min.type = 'button'; min.className = 'hist-min'; min.textContent = 'ー'; min.title = '最小化';
+    min.addEventListener('click', ()=> box.classList.toggle('minimized'));
+    box.appendChild(min);
+    let drag = null, x = 0, y = 0;
+    head.addEventListener('pointerdown', e=>{ drag = {x:e.clientX-x, y:e.clientY-y}; head.setPointerCapture(e.pointerId); });
+    head.addEventListener('pointermove', e=>{ if(!drag) return; x = e.clientX-drag.x; y = e.clientY-drag.y; box.style.transform = `translate(${x}px,${y}px)`; });
+    head.addEventListener('pointerup', ()=> drag = null);
+    document.addEventListener('keydown', e=>{ if(e.key==='Escape' && !box.classList.contains('minimized') && !modal.classList.contains('hidden')) close(); });
   }
   function open(memo, index){
     build();
+    if(modal.classList.contains('hidden')) window.__histAudioShown = null;   // 開き直したら、メイン画面への反映をもう一度確認する
+    if(window.onHistoryAudioOpen) window.onHistoryAudioOpen(memo);   // ver.19.9 ④：メイン画面にも履歴を反映
     window.pauseHistoryAudio();
     current = tracksOf(memo);
     titleEl.textContent = memo.text;

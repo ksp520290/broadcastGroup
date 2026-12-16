@@ -18,6 +18,8 @@ const COLOR_PALETTE = [
 const MIC_CYCLE = ['ワイヤレス1','ワイヤレス2','ワイヤレス3','ワイヤレス4','有線1','有線2','有線3','有線4'];
 // 要件⑤：自動割り当ては「ワイヤレス」内のみを循環させる
 const AUTO_MIC_CYCLE = ['ワイヤレス1','ワイヤレス2','ワイヤレス3','ワイヤレス4'];
+// ver.19.9 ⑩：配役サイドバーの表示だけ「ワイヤレス1〜4」を「WL1〜4」にする（保存データの値は変えない）
+function micLabel(m){ return String(m||'').replace(/^ワイヤレス/,'WL'); }
 // 要件④：マイクがかぶった際は警告ではなく、マイクごとに固定した強調色で色分けする
 const MIC_COLORS = {
   'ワイヤレス1':'#F4A462','ワイヤレス2':'#FFD166','ワイヤレス3':'#95C68A','ワイヤレス4':'#68A1A4',
@@ -43,7 +45,7 @@ function textColorFor(hex){
 // 管理者ログイン：削除・一覧非表示の固定マスターアカウント（要件⑬）
 const ROOT_ADMIN = {id:'syoumei', pass:'最高！'};
 
-const STAGE_FOLDER = {anten:'暗転', zensyou:'全照', hansyou:'半照'};
+const STAGE_FOLDER = {anten:'暗転', zensyou:'全照', hansyou:'半照', shokunin:'全照'};
 // 要件⑭：「ストロボ独立」（chikachika）は選択肢として完全に削除
 // Ver.8.0：「ストロボ独立」を復活（画像は img/[舞台]/ストロボ独立/[色].png を参照）。Cue一覧上の表記は Effect2
 const STROBE_FOLDER = {none:'ストロボ✖', static:'ストロボ静止', kurukuru:'ストロボくるくる', independent:'ストロボ独立'};
@@ -431,7 +433,9 @@ function hideSettingsMenu(force){
   $('#settingsMenu').classList.add('hidden');
 }
 function updateLoginUI(){
-  document.body.classList.toggle('logged-in', !!state.loggedIn);   // ver.17.2：タイミング／本番モードの再生バーの並びをログイン状態で切り替える
+  document.body.classList.toggle('logged-in', !!state.loggedIn);
+  if(!state.loggedIn && state.stageState==='shokunin') state.stageState='zensyou';
+  renderSuspensionButtons();   // ver.17.2：タイミング／本番モードの再生バーの並びをログイン状態で切り替える
   $('#loginBtn').classList.toggle('hidden', state.loggedIn);
   $('#settingsMenuBtn').classList.toggle('hidden', !state.loggedIn);
   // Ver.8.1 §7-1：ストップウォッチ関連はログイン時のみ表示する
@@ -862,8 +866,8 @@ function buildOtherTutorialSteps(){
   steps.push({title:'その他の説明１：管理者画面', body:'「管理者画面」タブでは、ログインに使えるID・パスワードの管理ができます。', target:'[data-other-tab="admin"]'});
   steps.push({title:'その他の説明２：データ管理', body:'「データ管理」タブでは、テンプレ・フェーダー・Sub・Effectの4つのデータを編集できます。', target:'[data-other-tab="data"]'});
   steps.push({title:'その他の説明３：入力モード', body:'「入力モード」タブでは、Cue一覧をテンプレをもとにフェーダー番号へ自動変換した表を確認できます。', target:'[data-other-tab="input"]'});
-  steps.push({title:'その他の説明４：音声調整', body:'「音声調整」タブでは、読み上げに使う音声合成エンジンや話速・音高・抑揚を設定できます。', target:'[data-other-tab="voice"]'});
-  steps.push({title:'その他の説明５：便利機能', body:'「便利機能」タブには、直接書き込み・フェード秒数・Googlログイン（台本のGoogleドキュメント同期を含む）・画像管理・ステージ表示CSV・印刷・PDF・CSV入出力がまとまっています。', target:'[data-other-tab="convenience"]'});
+  steps.push({title:'その他の説明４：音源再生', body:'「音源再生」タブでは、履歴ごとの音源（①②…）を選んで再生・一時停止できます。', target:'[data-other-tab="audio"]'});
+  steps.push({title:'その他の説明５：便利機能', body:'「便利機能」タブには、直接書き込み・フェード秒数・Googlログイン（台本のGoogleドキュメント同期を含む）・画像管理・ステージ表示CSV・印刷・PDF・CSV入出力・音声調整（読み上げ音声の設定）がまとまっています。', target:'[data-other-tab="convenience"]'});
   steps.push({title:'データ管理の説明１：テンプレ', body:'「テンプレ」では、舞台・ストロボ・背景の各テンプレートとフェーダー番号を紐づけます。', target:'[data-dm-tab="template"]'});
   steps.push({title:'データ管理の説明２：フェーダー', body:'「フェーダー」では、各フェーダー番号のpatch名称・通称を管理します。', target:'[data-dm-tab="fader"]'});
   steps.push({title:'データ管理の説明３：Sub', body:'「Sub」では、調光卓のSubページ（ID1〜20）の内容を確認・編集できます。', target:'[data-dm-tab="sub"]'});
@@ -1388,6 +1392,49 @@ function restoreDefaultHistory(entry){
   if(mergeInfo.effNos.length) parts.push('Effect No.'+rangeText(mergeInfo.effNos));
   alert('読み込みが完了しました。' + (parts.length ? '\n追加先：' + parts.join('／') : ''));
 }
+// ver.19.9：履歴の復元（履歴一覧の復元と、音源ポップアップからのメイン画面反映で共用）
+function restoreVersionMemo(m){
+  if(!m || !m.snapshot) return;
+  const snap = deepClone(m.snapshot);
+  // ver.19.8 ③：履歴の音源一覧も復元（同じ音源は今のオブジェクトを使う。音源の記録が無い古い履歴は変えない）
+  const audio = snap.historyAudio; delete snap.historyAudio;
+  if(audio && audio.length){
+    const now = state.audioSources || [];
+    if(window.pauseHistoryAudio) window.pauseHistoryAudio();
+    snap.audioSources = audio.map(a=> now.find(t=>t.id===a.id) || Object.assign({}, a));
+  }
+  fillLoadedDefaults(snap);
+  Object.assign(state, snap);
+  applyAllSettingsToUI();
+  renderAudioTracks();
+  saveState();
+}
+// ver.19.9 ④：音源ポップアップを開いたとき、メイン画面も同じ履歴の内容にする（現在の内容が上書きされるので確認する）
+window.onHistoryAudioOpen = function(m){
+  if(!m || !m.snapshot || state.versionMemos.indexOf(m)<0) return;
+  if(window.__histAudioShown === m) return;           // 同じ履歴のポップアップ内で別の音源を押したときは聞き直さない
+  if(confirm(`メイン画面も「${m.text}」の内容に切り替えますか？\n（OKで現在の内容は上書きされます。キャンセルでも音源は再生できます）`)){
+    restoreVersionMemo(m);
+  }
+  window.__histAudioShown = m;
+};
+// ver.19.9 ④：「その他」→「音源再生」タブ（履歴名と音源番号の一覧）
+function renderAudioHistoryTab(){
+  const ul = $('#audioHistoryList'); if(!ul) return;
+  ul.innerHTML = '';
+  let n = 0;
+  state.versionMemos.slice(0,20).forEach(m=>{
+    const tracks = (m.snapshot && m.snapshot.historyAudio) || [];
+    if(!tracks.length) return;
+    n++;
+    const li = document.createElement('li');
+    const name = document.createElement('span'); name.className = 'memo-title-btn'; name.textContent = m.text;
+    li.appendChild(name);
+    if(window.appendHistoryAudioButtons) window.appendHistoryAudioButtons(li, m);
+    ul.appendChild(li);
+  });
+  $('#audioHistoryEmpty').classList.toggle('hidden', n>0);
+}
 function renderVersionMemos(){
   const list = $('#versionMemoList');
   list.innerHTML='';
@@ -1414,14 +1461,7 @@ function renderVersionMemos(){
     titleBtn.addEventListener('click', ()=>{
       if(!m.snapshot) return;
       // 要件⑦：復元前の確認画面でどの時点の履歴かを表示する
-      if(confirm(`「${m.text}」（${m.date} 時点）の状態に復元しますか？現在の内容は上書きされます。`)){
-        const snap = deepClone(m.snapshot);
-        delete snap.historyAudio;   // 音源の一覧は復元では変えない
-        fillLoadedDefaults(snap);
-        Object.assign(state, snap);
-        applyAllSettingsToUI();
-        saveState();
-      }
+      if(confirm(`「${m.text}」（${m.date} 時点）の状態に復元しますか？現在の内容は上書きされます。`)) restoreVersionMemo(m);
     });
     li.appendChild(titleBtn);
     if(window.appendHistoryAudioButtons) window.appendHistoryAudioButtons(li, m);   // ver.18.10：音源番号①②…
@@ -1512,6 +1552,8 @@ $('#castAddBtn').addEventListener('click', ()=>{
   saveState();
 });
 
+// ver.19.9 ⑩：「︙」で開いている行のID（再描画しても開いたままにする）
+const openCastMenus = new Set();
 function renderCastList(){
   const wrap = $('#castList');
   wrap.innerHTML='';
@@ -1524,6 +1566,8 @@ function renderCastList(){
     const row = document.createElement('div');
     row.className='cast-row';
     row.style.borderLeft = `6px solid ${c.color}`;
+    const castMenu = document.createElement('div');
+    castMenu.className = 'cast-menu';
     if(c.id===selectedCastId) row.classList.add('cast-selected');
     // ver.18.10：行（名前や余白）をタップして選択／解除
     row.addEventListener('click', e=>{
@@ -1549,7 +1593,7 @@ function renderCastList(){
     const micColor = MIC_COLORS[c.mic] || '#ccc';
     const micBtn = document.createElement('button');
     micBtn.className='mic-btn' + (micCount[c.mic]>1 ? ' mic-shared' : '');
-    micBtn.textContent = c.mic;
+    micBtn.textContent = micLabel(c.mic);
     micBtn.style.background = micColor;
     micBtn.style.color = textColorFor(micColor);
     micBtn.addEventListener('click', ()=>{
@@ -1566,7 +1610,7 @@ function renderCastList(){
       c.edit = !c.edit;
       renderCastList(); saveState();
     });
-    row.appendChild(editBtn);
+    castMenu.appendChild(editBtn);
 
     // 要件⑦：「変更」ボタンの右横に読み上げ音声切り替えボタンを追加
     // Ver.7.0 要件4.1：クリックで話者選択モーダルを開き、一覧から選ぶ方式に変更
@@ -1581,7 +1625,7 @@ function renderCastList(){
         renderCastList(); saveState();
       });
     });
-    row.appendChild(voiceBtn);
+    castMenu.appendChild(voiceBtn);
 
     if(c.edit){
       const nameInput = document.createElement('input');
@@ -1599,7 +1643,7 @@ function renderCastList(){
       c.color = COLOR_PALETTE[(idx+1)%COLOR_PALETTE.length].hex;
       renderCastList(); saveState();
     });
-    row.appendChild(colorBtn);
+    castMenu.appendChild(colorBtn);
 
     const delBtn = document.createElement('button');
     delBtn.className='del-btn editable-only';
@@ -1608,7 +1652,21 @@ function renderCastList(){
       state.cast = state.cast.filter(x=>x.id!==c.id);
       renderCastList(); saveState();
     });
-    row.appendChild(delBtn);
+    castMenu.appendChild(delBtn);
+
+    // ver.19.9 ⑩：変更／読み上げ音声／色／✕ は「︙」メニューに格納（トグルで開閉）
+    const moreBtn = document.createElement('button');
+    moreBtn.className = 'cast-more-btn';
+    moreBtn.textContent = '︙';
+    moreBtn.title = '操作メニュー';
+    moreBtn.setAttribute('aria-expanded', openCastMenus.has(c.id) ? 'true' : 'false');
+    moreBtn.addEventListener('click', e=>{
+      e.stopPropagation();
+      if(openCastMenus.has(c.id)) openCastMenus.delete(c.id); else openCastMenus.add(c.id);
+      renderCastList();
+    });
+    row.appendChild(moreBtn);
+    if(openCastMenus.has(c.id)) row.appendChild(castMenu);
 
     wrap.appendChild(row);
   });
@@ -2045,11 +2103,23 @@ function stopReading(){
 }
 $('#speakRowBtn').addEventListener('click', ()=>{
   if(isReading){ stopReading(); return; }
+  startReadAloud();
+});
+// ver.18.10 要件⑤：opt.remembered＝タイミングモードで記憶した範囲を読む／opt.onDone＝読み終えた後の処理
+function startReadAloud(opt){
+  opt = opt || {};
   const range = editorRange();
   const selected = !!(range && !range.collapsed && range.toString().trim());
   let targets;
-  if(selected) targets = linesInRange(range);                 // 選択した行だけを読み、終了行で止める
+  const saved = opt.remembered ? state.readRange : null;
+  if(saved){ ensureLineWrappers(); targets = getScriptLines().slice(saved.from, saved.to+1); }
+  else if(selected) targets = linesInRange(range);            // 選択した行だけを読み、終了行で止める
   else { ensureLineWrappers(); targets = getScriptLines(); }  // 未選択：台本全体
+  if(timingModeOn && !state.locked){
+    const all = getScriptLines();
+    state.readRange = selected && targets.length ? {from:all.indexOf(targets[0]), to:all.indexOf(targets[targets.length-1])} : null;
+    saveState();
+  }
   const allCount = getScriptLines().length;
 
   const queue = [];
@@ -2060,13 +2130,13 @@ $('#speakRowBtn').addEventListener('click', ()=>{
     const readable = fullText.replace(SPEAKER_PREFIX_RE,'').trim();
     if(readable) queue.push({text:readable, fullText, line});
   });
-  if(!selected){
+  if(!selected && !saved){
     // あいさつ → 台本 → 最後の一言 の順に読む
     const extra = t=>({text:t.trim(), fullText:t.trim(), line:{dataset:{}}});
     if((state.greetingText||'').trim()) queue.unshift(extra(state.greetingText));
     if((state.lastWordText||'').trim()) queue.push(extra(state.lastWordText));
   }
-  if(queue.length===0){ alert('読み上げ可能な行がありません（マイク割当・ト書き設定・選択範囲をご確認ください）。'); return; }
+  if(queue.length===0){ if(opt.onDone){ opt.onDone(); return; } alert('読み上げ可能な行がありません（マイク割当・ト書き設定・選択範囲をご確認ください）。'); return; }
   const session = ++ttsSession;
 
   // 音声合成の準備中は「音声生成中」と表示する
@@ -2103,6 +2173,7 @@ $('#speakRowBtn').addEventListener('click', ()=>{
   function playSequential(idx, preparedPromise){
     if(idx>=queue.length){
       isReading=false; $('#speakRowBtn').textContent='🔊 読み上げ';
+      if(opt.onDone) opt.onDone();
       return;
     }
     const item = queue[idx];
@@ -2137,7 +2208,7 @@ $('#speakRowBtn').addEventListener('click', ()=>{
     });
   }
   playSequential(0, null);
-});
+}
 
 /* ---------- Googleドキュメント自動同期（一方向：あちら→こちら） ---------- */
 function extractGoogleDocId(url){
@@ -2558,6 +2629,9 @@ function suspensionList(){
   return String(state.suspensionNo||'').split(',').map(Number).filter(Boolean);
 }
 function renderSuspensionButtons(){
+  $all('.stage-btn').forEach(b=> b.classList.toggle('active-state', b.dataset.stage===state.stageState));
+  const rows = $('#suspensionRows');
+  if(rows) rows.classList.toggle('hidden', !(state.loggedIn && state.stageState==='shokunin'));
   SUSPENSION_ROWS.forEach((nums, i)=>{
     const host = $('#suspensionRow'+(i+1)); if(!host) return;
     if(!host.dataset.built){
@@ -2581,6 +2655,7 @@ function renderSuspensionButtons(){
 }
 function updateEffectUI(){
   const btn = $('#effectToggleBtn');
+  renderSuspensionButtons();
   if(state.bgColorMode!=='on' || !state.effectType || state.effectType==='none'){
     btn.classList.add('hidden');
     $('#customEffectAddRow').classList.add('hidden');
@@ -2596,7 +2671,6 @@ function updateEffectUI(){
   }
   const showCustomRow = state.effectType==='original' && state.effectSubMode==='original';
   $('#customEffectAddRow').classList.toggle('hidden', !showCustomRow);
-  $('#suspensionRows').classList.toggle('hidden', !showCustomRow);   // ver.18.6 ⑨
   renderSuspensionButtons();
   if(showCustomRow) prefillCfxDefaults();
 }
@@ -2836,6 +2910,7 @@ function renderCustomFxTable(){
 $all('.stage-btn').forEach(btn=>{
   btn.addEventListener('click', ()=>{
     state.stageState = btn.dataset.stage;
+    renderSuspensionButtons();
     updateStagePreviewMedia();
     saveState();
   });
@@ -2857,7 +2932,7 @@ const STAGE_MAP_STAGES = [['zensyou','全照'],['hansyou','半照'],['anten','�
 const STAGE_MAP_STROBES = [['none','ストロボ✖'],['kurukuru','ストロボくるくる'],['independent','ストロボ独立'],['static','ストロボ静止']];
 const STAGE_MAP_COLORS = COLOR_PALETTE.map(c=>c.name).concat(['なし']);
 const STAGE_MAP_EFFECTS = ['なし','あり'];
-const STAGE_BASE_FILE = {anten:'stage/anten.jpg', zensyou:'stage/zensyou.jpg', hansyou:'stage/hansyou.jpg'};
+const STAGE_BASE_FILE = {anten:'stage/anten.jpg', zensyou:'stage/zensyou.jpg', shokunin:'stage/zensyou.jpg', hansyou:'stage/hansyou.jpg'};
 function isVideoFileName(name){ return /\.(mp4|mov|webm|m4v|ogv)$/i.test(String(name||'').trim()); }
 function stageMapKey(stageLabel, strobeLabel, colorLabel, effectLabel){ return [stageLabel, strobeLabel, colorLabel, effectLabel].join('|'); }
 // ver.18.6 ⑨：舞台フォルダ（職人用/9 など）を直接指定して、初期の規則でファイルを決める
@@ -3095,7 +3170,7 @@ function updateStagePreviewMedia(){
     const cName = bgOn ? (currentColorName() || '') : '';
     // ver.18.6 ⑨：サスペンション指定中（ログイン＋照明職人用のEffectボタン）は stage/職人用/[番号]/... を従来どおりの規則で参照する。
     //   Effectなし＝[色].png（くるくる／独立は[色].mp4）／Effectあり＝[色]chs.mp4。高速ステップ再生中だけは静止画（.png）にする。
-    const suspNo = (bgOn && state.effectType==='original' && state.suspensionNo) ? String(state.suspensionNo) : '';
+    const suspNo = (bgOn && state.stageState==='shokunin' && state.suspensionNo) ? String(state.suspensionNo) : '';
     const customStillMode = bgOn && (state.effectType==='original' && state.effectSubMode==='original') && !(suspNo && !cueRowLoopActive);
     const effectOn = bgOn && isEffectActive() && !customStillMode;
     const strobeVideoFolder = (strobeKey==='kurukuru' || strobeKey==='independent');
@@ -3439,6 +3514,20 @@ function fillLoadedDefaults(data){
   if(data.cues) data.defaultCuesReady = !!data.defaultCuesReady;
 }
 
+// ver.19.9 ⑦：秒数順に並べ替える（デフォルト3行は常に先頭、数値は昇順、「-」は後ろ）。
+//   順番（orderNum）は並べ替え後の上から1,2,3…で振り直す。ログイン中のFader番号（手動設定）は触らない。
+function sortCuesBySec(){
+  state.cues.sort((a,b)=>{
+    if(a.fixed || b.fixed) return (a.fixed?0:1) - (b.fixed?0:1);
+    const av = parseFloat(a.sec), bv = parseFloat(b.sec);
+    const aNan = isNaN(av), bNan = isNaN(bv);
+    if(aNan && bNan) return 0;
+    if(aNan) return 1;
+    if(bNan) return -1;
+    return av-bv;
+  });
+  state.cues.forEach((c,i)=>{ c.orderNum = i+1; });
+}
 function recordCue(sec, source){
   // Ver.9.1：「順番だけ記録」方式では、秒数は未確定（-）で記録し、並び順は記録した順のまま保つ
   const orderOnly = (state.cueRecordMode==='order');
@@ -3479,11 +3568,11 @@ function recordCue(sec, source){
     sec: secStr,
     line: currentLineText(),
     audio: currentAudioLabelForCue(),
-    stage: stageLabelMap[state.stageState] || state.stageState,
+    stage: state.stageState==='shokunin' ? ('職人 ' + suspensionList().map(SUSP_CHAR).join('')).trim() : (stageLabelMap[state.stageState] || state.stageState),
     // 追加要望⑧：Effectが「照明職人用」の場合、背景欄は色名ではなく「-」を記録する
     bg: (state.effectType==='original' && state.effectSubMode==='original') ? '-' : (currentColorName() || ''),
     effect: effectMark,
-    susp: (state.effectType==='original' && state.suspensionNo) ? state.suspensionNo : null,   // ver.18.6 ⑨
+    susp: (state.stageState==='shokunin' && state.suspensionNo) ? state.suspensionNo : null,   // ver.18.6 ⑨
     strobe: strobeLabel,
     fade: FADE_LABEL[state.fadeMode] || 'フェードなし',
     fader: '1',
@@ -3497,15 +3586,7 @@ function recordCue(sec, source){
   // Ver.8.1 §7-2：数値の行は昇順、'-'（未確定）の行はその後ろに挿入順のまま並べる（NaN比較を避ける）
   // Ver.9.1：「順番だけ記録」のときは並べ替えず、記録した順（＝事前に指定した順番）のままにする
   if(orderOnly){ state.cues.forEach((c,i)=>{ c.orderNum = i+1; }); }
-  else state.cues.sort((a,b)=>{
-    if(a.fixed || b.fixed) return (a.fixed?0:1) - (b.fixed?0:1);   // デフォルト3行は常に先頭
-    const av = parseFloat(a.sec), bv = parseFloat(b.sec);
-    const aNan = isNaN(av), bNan = isNaN(bv);
-    if(aNan && bNan) return 0;
-    if(aNan) return 1;
-    if(bNan) return -1;
-    return av-bv;
-  });
+  else sortCuesBySec();
   reassignFaderFrom(0);
   renderCueTable();
   saveState();
@@ -3636,13 +3717,14 @@ function buildTimingHosts(){
           <span class="timing-time">-</span>
           <button class="timing-now-btn" type="button" title="今の再生位置を、次のCueの秒数として確定します（Enterキーでも可）">今</button>
           <span class="timing-side-col">
-            <button class="timing-play-btn" type="button" title="画面上部のタイマーを開始／一時停止します（リセットは画面上部の「リセット」）">▶ 再生</button>
+            <button class="timing-play-btn" type="button" title="台本を読み上げます（範囲選択があればその行だけ）。もう一度押すと停止します">▶ 再生</button>
             <button class="timing-undo-btn" type="button">↩ 1つ戻す</button>
           </span>
         </div>
         <div class="timing-info"></div>
       </div>`;
     host.querySelector('.timing-toggle-btn').addEventListener('click', ()=> setTimingMode(!timingModeOn));
+    ['pointerdown','mousedown'].forEach(t=> host.querySelector('.timing-play-btn').addEventListener(t, e=>e.preventDefault()));   // 台本の選択範囲を保つ
     host.querySelector('.timing-play-btn').addEventListener('click', e=>{ e.currentTarget.blur(); toggleHeaderTimer(); });
     host.querySelector('.timing-audio-btn').addEventListener('click', e=>{ togglePlaybackForTiming(); e.currentTarget.blur(); setTimeout(tickTimingClock, 80); });
     // ver.17.2：本番モード中は「今」＝次のCueの照明を反映／「↩ 1つ戻す」＝1つ前のCueの照明へ戻す。それ以外（タイミングモード）は従来どおり秒数の確定／取り消し
@@ -3683,14 +3765,20 @@ function setTimingMode(on){
 }
 // ver.15.2：タイミングモードの「▶ 再生／⏸ 一時停止」（黄色）は、画面上部のタイマー（ストップウォッチ）の開始・一時停止
 function toggleHeaderTimer(){
-  if(state.stopwatch.running) stopReading();   // 「⏸ 一時停止」では読み上げも止める
-  (state.stopwatch.running ? $('#swStopBtn') : $('#swStartBtn')).click();
+  // ver.18.10 要件⑤：「▶ 再生」は読み上げのみ。タイマーは「▶音源再生」で開始する
+  if(isReading) stopReading();
+  else if(state.locked && state.gameMode==='autoPlay') startReadAloud({remembered:true, onDone:startShowPlayback});
+  else startReadAloud();
   tickTimingClock();
 }
 // 「▶音源再生／⏸ 一時停止」（水色）：音源・動画・YouTubeの再生／一時停止
 function togglePlaybackForTiming(){
-  // 再生中なら一時停止
-  if(isAnyMediaPlaying()) stopReading();
+  stopReading();
+  // 'both'モードは syncTimerToMedia がタイマーを連動させる
+  if(state.gameMode!=='both'){
+    const playing = isAnyMediaPlaying();
+    if(playing === !!state.stopwatch.running) $(playing ? '#swStopBtn' : '#swStartBtn').click();
+  }
   if(state.rehearsalVideoSrc && !video.paused && !video.ended){ video.pause(); return; }
   const playingId = Object.keys(audioTrackEls).find(id=>{ const t = audioTrackEls[id]; return t.audioEl && !t.audioEl.paused && !t.audioEl.ended; });
   if(playingId){ pauseTrackById(playingId); return; }
@@ -3740,6 +3828,7 @@ function timingNow(){
   const prev = state.cues.slice(0, idx).reverse().find(c=>!isPendingCue(c));
   timingNotice = (prev && parseFloat(prev.sec) > t) ? `⚠ ${idx+1}件目は、前のCueより早い秒数（${cue.sec}秒）になっています。必要なら「↩ 1つ戻す」で取り消してください。` : '';
   try{ applyCueToStage(cue); }catch(e){ console.warn(e); }   // 確定したCueの照明をステージ画面で確認できるように反映する
+  sortCuesBySec();   // ver.19.9 ⑦：「今」の直後も秒数順に並べ替え、順番を振り直す
   renderCueTable();
   saveState();
   followCueList(true);   // ver.15.2：確定したCueの位置までCue一覧を自動スクロールする
@@ -3828,7 +3917,8 @@ function tickTimingClock(){
   $all('.timing-host').forEach(host=>{
     const te = host.querySelector('.timing-time'); if(te) te.textContent = txt;
     const ab = host.querySelector('.timing-audio-btn'); if(ab) ab.textContent = playing ? '⏸ 一時停止' : '▶音源再生';
-    const pb = host.querySelector('.timing-play-btn'); if(pb) pb.textContent = state.stopwatch.running ? '⏸ 一時停止' : '▶ 再生';
+    const pb = host.querySelector('.timing-play-btn'); if(pb) pb.textContent = isReading ? '⏸ 一時停止' : '▶ 再生';
+    document.body.classList.toggle('hide-audio-col', !!(timingModeOn || state.locked));
   });
 }
 document.addEventListener('keydown', e=>{
@@ -3878,8 +3968,11 @@ function tickAssist(){
   const bar = $('#assistNowBar');
   if(!bar) return;
   let show = false;
-  if(state.locked && state.gameMode==='both' && state.stopwatch.running){
-    const t = currentStopwatchElapsedSec();
+  // ver.19.10：自動再生モードでも「今！」を出す（基準は音源・動画の再生位置。アシスト付き練習はこれまでどおりタイマー）
+  let t = null;
+  if(state.locked && state.gameMode==='both' && state.stopwatch.running) t = currentStopwatchElapsedSec();
+  else if(state.locked && state.gameMode==='autoPlay') t = playbackClockSec();
+  if(t!=null){
     show = state.cues.some(c=>{
       if(c.fixed || isPendingCue(c)) return false;
       const s = parseFloat(c.sec);
@@ -4006,6 +4099,7 @@ function initTimingAndYouTubeUI(){
 function applyCueToStage(cue){
   const stageRevMap = {'暗転':'anten','全照':'zensyou','半照':'hansyou'};
   if(stageRevMap[cue.stage]) state.stageState = stageRevMap[cue.stage];
+  if(cue.susp || String(cue.stage||'').startsWith('職人')){ state.stageState='shokunin'; state.suspensionNo = cue.susp || null; }
 
   if(state.bgColorMode==='on'){
     if(cue.bg){
@@ -4042,7 +4136,7 @@ function applyCueToStage(cue){
       }
     }
   }
-  if(state.effectType==='original') state.suspensionNo = cue.susp || null;   // ver.18.6 ⑨
+  renderSuspensionButtons();
   const revFadeKey = Object.keys(FADE_LABEL).find(k=>FADE_LABEL[k]===cue.fade);
   state.fadeMode = revFadeKey || 'none';
 
@@ -4184,6 +4278,8 @@ function renderCueTable(){
       if(nextPendingCue && c===nextPendingCue) tr.classList.add('cue-row-timing-next');
       // 追加要望⑤：本番モードで反映済みの行はグレー表示にする
       if(state.locked && isReflected(c)) tr.classList.add('cue-row-reflected');
+      // ver.19.10：本番モードのCue一覧は、Fader（順番）3番以降だけ表示する（1・2番目の行は非表示。行の並びは変えない）
+      if(state.locked && idx<2) tr.style.display='none';
       // 追加要望⑨：音源再生／一時停止に連動して対応行を一時的に強調表示する（表示のみ・データは変更しない）
       const audioHighlighted = audioHighlightCueId!=null && c.id===audioHighlightCueId;
       if(audioHighlighted) tr.classList.add('cue-row-audio-highlight');
@@ -4231,14 +4327,22 @@ function renderCueTable(){
           td.classList.add('cue-line-cell');
           td.title = audioHighlighted ? '' : (c[f] || '');
         }
-        if(!audioHighlighted && !state.locked && state.loggedIn){   // ver.18.10：ログアウト中は編集不可
+        // ver.19.9 ⑦：ログアウト中は「セリフ」と「秒数」だけ編集可（デフォルト3行の秒数は「-」固定）。ログイン中はすべて編集可
+        const cellEditable = state.loggedIn || f==='line' || (f==='sec' && !c.fixed);
+        if(!audioHighlighted && !state.locked && cellEditable){
           td.contentEditable = 'true';
           td.addEventListener('blur', ()=>{
             if(!td.isConnected) return;
             let v = td.textContent;
             if(f==='strobe'){ v = normalizeStrobeLabel(v); td.textContent = strobeDisplayLabel(v); }
             if(f==='sec' && c.fixed) v = v.trim() || '-';
+            if(f==='sec' && !c.fixed){
+              const n = parseFloat(v);
+              v = isNaN(n) ? '-' : n.toFixed(1);
+            }
+            const secChanged = (f==='sec' && c[f]!==v);
             c[f] = v;
+            if(secChanged){ sortCuesBySec(); renderCueTable(); saveState(); return; }   // ver.19.9 ⑦：秒数の編集後は自動で並べ替え
             if(f==='line') td.title = td.textContent || '';
             // Ver.8.0：舞台・背景・Effect・ストロボの編集は、Subの自動保存データにも反映する
             if(f==='stage' || f==='bg' || f==='effect' || f==='strobe') updateSubForCue(c);
@@ -5706,7 +5810,7 @@ function switchOtherTab(tab){
   $all('.other-tab-btn').forEach(b=> b.classList.toggle('active', b.dataset.otherTab===tab));
   $all('.other-pane').forEach(p=> p.classList.toggle('hidden', p.id!=='otherPane_'+tab));
   if(tab==='input') renderInputModeTable();
-  else if(tab==='voice') syncVoiceSettingsUI();
+  else if(tab==='audio') renderAudioHistoryTab();
   else if(tab==='data') renderDataManager();
   else if(tab==='admin') renderAdminUsersTable();
   else if(tab==='convenience') renderConvenienceTab();
@@ -5750,6 +5854,7 @@ function switchConvTab(tab){
   else if(tab==='fadesec') refreshFadeSecInput();
   else if(tab==='google'){ $('#googleTokenInput').value=''; updateGoogleLoginUI(); }
   else if(tab==='csvexport') updateCsvMethodUI();
+  else if(tab==='voice') syncVoiceSettingsUI();
   else if(tab==='stagecsv') refreshStageMapStatus();
   else if(tab==='image') updateAdminAssetPathPreview();
 }

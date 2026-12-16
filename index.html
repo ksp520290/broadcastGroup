@@ -67,12 +67,12 @@
   <div class="modal-box other-box">
     <button id="otherCloseBtn" class="modal-close-x" title="閉じる">✕</button>
     <h3>その他</h3>
-    <!-- 追加要望⑥：タブの並び順を 管理者画面→データ管理→入力モード→音声調整→便利機能 に統一する -->
+    <!-- 追加要望⑥：タブの並び順を 管理者画面→データ管理→入力モード→音源再生→便利機能 に統一する -->
     <div class="other-tab-row" id="otherTabRow">
       <button class="other-tab-btn active" data-other-tab="admin">管理者画面</button>
       <button class="other-tab-btn" data-other-tab="data">データ管理</button>
       <button class="other-tab-btn" data-other-tab="input">入力モード</button>
-      <button class="other-tab-btn" data-other-tab="voice">音声調整</button>
+      <button class="other-tab-btn" data-other-tab="audio">音源再生</button>
       <button class="other-tab-btn" data-other-tab="convenience">便利機能</button>
     </div>
 
@@ -158,28 +158,11 @@
       </table></div>
     </div>
 
-    <!-- 音声調整 -->
-    <div class="other-pane hidden" id="otherPane_voice">
-    <p class="hint">VOICEVOX／COEIROINK など、VOICEVOX互換APIを持つ無料の音声合成エンジンをWebサーバーとして起動し、そのURLを指定してください。サーバーが未設定の場合や通信エラー時は、自動的にブラウザ標準の読み上げ機能（Web Speech API）に切り替わります。</p>
-    <label class="voice-settings-row">TTSサーバーURL
-      <input type="text" id="ttsServerUrlInput" placeholder="例）http://localhost:50021（未入力ならブラウザ標準読み上げのみ使用）">
-    </label>
-    <label class="voice-settings-row">話者ID
-      <input type="text" id="ttsSpeakerInput" placeholder="例）1">
-    </label>
-    <label class="voice-settings-row">話速（スピード）
-      <input type="range" id="ttsSpeedInput" min="0.5" max="2.0" step="0.05" value="1.0">
-      <span id="ttsSpeedValue" class="voice-settings-value">1.00</span>
-    </label>
-    <label class="voice-settings-row">音高（ピッチ）
-      <input type="range" id="ttsPitchInput" min="-0.15" max="0.15" step="0.01" value="0">
-      <span id="ttsPitchValue" class="voice-settings-value">0.00</span>
-    </label>
-    <label class="voice-settings-row">抑揚
-      <input type="range" id="ttsIntonationInput" min="0" max="2.0" step="0.05" value="1.0">
-      <span id="ttsIntonationValue" class="voice-settings-value">1.00</span>
-    </label>
-    <button id="voiceSettingsSaveBtn" class="primary-btn">保存</button>
+    <!-- ver.19.9 ④：音源再生（履歴の音源一覧） -->
+    <div class="other-pane hidden" id="otherPane_audio">
+      <p class="hint">履歴ごとの音源です。番号（①②…）を押すとポップアップが開き、再生・一時停止できます。ポップアップはドラッグで移動、「ー」で最小化できます。</p>
+      <ul id="audioHistoryList" class="memo-list"></ul>
+      <p class="hint hidden" id="audioHistoryEmpty">音源つきの履歴はまだありません。</p>
     </div>
 
     <!-- 追加要望⑤：便利機能（直接書き込み／フェード秒数／Googlログイン／印刷・PDF／CSV入力／CSV出力 を集約） -->
@@ -195,6 +178,7 @@
         <button class="conv-tab-btn" data-conv-tab="print">印刷・PDF</button>
         <button class="conv-tab-btn" data-conv-tab="csvimport">CSV入力</button>
         <button class="conv-tab-btn" data-conv-tab="csvexport">CSV出力</button>
+        <button class="conv-tab-btn" data-conv-tab="voice">音声調整</button>
       </div>
 
       <!-- 直接書き込み（GitHub） -->
@@ -313,6 +297,30 @@
       </div>
 
       <!-- CSV出力（追加要望⑦：SUB／Effect方式は廃止し、スプレッドシート用／テンプレ変換用の2択に一本化） -->
+      <!-- 音声調整（ver.19.9 ④：「その他」から便利機能へ移動） -->
+      <div class="conv-pane hidden" id="convPane_voice">
+    <p class="hint">VOICEVOX／COEIROINK など、VOICEVOX互換APIを持つ無料の音声合成エンジンをWebサーバーとして起動し、そのURLを指定してください。サーバーが未設定の場合や通信エラー時は、自動的にブラウザ標準の読み上げ機能（Web Speech API）に切り替わります。</p>
+      <label class="voice-settings-row">TTSサーバーURL
+        <input type="text" id="ttsServerUrlInput" placeholder="例）http://localhost:50021（未入力ならブラウザ標準読み上げのみ使用）">
+      </label>
+      <label class="voice-settings-row">話者ID
+        <input type="text" id="ttsSpeakerInput" placeholder="例）1">
+      </label>
+      <label class="voice-settings-row">話速（スピード）
+        <input type="range" id="ttsSpeedInput" min="0.5" max="2.0" step="0.05" value="1.0">
+        <span id="ttsSpeedValue" class="voice-settings-value">1.00</span>
+      </label>
+      <label class="voice-settings-row">音高（ピッチ）
+        <input type="range" id="ttsPitchInput" min="-0.15" max="0.15" step="0.01" value="0">
+        <span id="ttsPitchValue" class="voice-settings-value">0.00</span>
+      </label>
+      <label class="voice-settings-row">抑揚
+        <input type="range" id="ttsIntonationInput" min="0" max="2.0" step="0.05" value="1.0">
+        <span id="ttsIntonationValue" class="voice-settings-value">1.00</span>
+      </label>
+      <button id="voiceSettingsSaveBtn" class="primary-btn">保存</button>
+      </div>
+
       <div class="conv-pane hidden" id="convPane_csvexport">
         <label class="csv-method-row">出力方法
           <select id="csvMethodSelect">
@@ -590,6 +598,7 @@
       <button class="stage-btn" data-stage="anten">暗転</button>
       <button class="stage-btn" data-stage="hansyou">半照</button>
       <button class="stage-btn" data-stage="zensyou">全照</button>
+      <button class="stage-btn" data-stage="shokunin">職人</button>
     </div>
 
     <div id="stagePreview" class="stage-preview">
