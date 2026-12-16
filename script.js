@@ -180,6 +180,7 @@ let state = {
   cues:[],                  // {sec,line,audio,stage,bg,effect,strobe,fade,fader,source,stageItemsSnapshot}
   stageState:'zensyou',
   activeColorIndex:null,    // COLOR_PALETTE のインデックス
+  shokuninColors:[],   // ver.20.1：職人選択時の複数色
   strobeOn:false,           // effectType==='none' の場合の単純ON/OFF
   strobeMode:'none',        // effectType==='existing'|'original' の場合の状態
   effectOn:false,           // effectType==='existing' の場合のEffect ON/OFF
@@ -285,6 +286,14 @@ function currentColorName(){
   const c = COLOR_PALETTE[state.activeColorIndex];
   return c ? c.name : null;
 }
+// ver.20.1：「職人」のときは色を複数選択できる（パスとCueの背景欄はカンマ区切り）
+function selectedColorList(){
+  const i = state.activeColorIndex;
+  if(i==null) return [];
+  const multi = state.shokuninColors || [];
+  return (state.stageState==='shokunin' && multi.includes(i)) ? multi.slice().sort((a,b)=>a-b) : [i];
+}
+function selectedColorNames(){ return selectedColorList().map(i=>COLOR_PALETTE[i] && COLOR_PALETTE[i].name).filter(Boolean); }
 function currentColorHex(){
   if(state.activeColorIndex==null) return null;
   const c = COLOR_PALETTE[state.activeColorIndex];
@@ -1345,7 +1354,7 @@ $('#swResetBtn').addEventListener('click', ()=>{
 function buildSnapshot(){
   return JSON.parse(JSON.stringify({
     cast:state.cast, scriptHTML:state.scriptHTML, cues:state.cues, customEffects:state.customEffects,
-    stageState:state.stageState, activeColorIndex:state.activeColorIndex,
+    stageState:state.stageState, activeColorIndex:state.activeColorIndex, shokuninColors:state.shokuninColors,
     bgColorMode:state.bgColorMode, effectOnOff:state.effectOnOff, effectKind:state.effectKind, effectType:state.effectType,
     strobeOn:state.strobeOn, strobeMode:state.strobeMode, effectOn:state.effectOn, effectSubMode:state.effectSubMode,
     fadeMode:state.fadeMode, fadeDurationSec:state.fadeDurationSec, stageItems:state.stageItems, gdocUrl:state.gdocUrl,
@@ -2470,12 +2479,19 @@ function renderColorToggles(){
   wrap.classList.remove('hidden');
   COLOR_PALETTE.forEach((col,idx)=>{
     const btn = document.createElement('button');
-    btn.className='color-toggle-btn' + (state.activeColorIndex===idx ? ' active':'');
+    btn.className='color-toggle-btn' + (selectedColorList().includes(idx) ? ' active':'');
     btn.style.background = col.hex;
     btn.style.color = col.hex;
     btn.title = col.name;
     btn.addEventListener('click', ()=>{
-      state.activeColorIndex = (state.activeColorIndex===idx) ? null : idx;
+      if(state.stageState==='shokunin'){
+        const cur = selectedColorList();
+        const next = cur.includes(idx) ? cur.filter(i=>i!==idx) : cur.concat(idx);
+        state.shokuninColors = next;
+        state.activeColorIndex = next.includes(idx) ? idx : (next.length ? next[next.length-1] : null);
+      }else{
+        state.activeColorIndex = (state.activeColorIndex===idx) ? null : idx;
+      }
       renderColorToggles();
       updateStagePreviewMedia();
       saveState();
@@ -2911,6 +2927,7 @@ $all('.stage-btn').forEach(btn=>{
   btn.addEventListener('click', ()=>{
     state.stageState = btn.dataset.stage;
     renderSuspensionButtons();
+    renderColorToggles();
     updateStagePreviewMedia();
     saveState();
   });
@@ -2940,7 +2957,7 @@ function stageDefaultEntryIn(stageFolder, strobeKey, colorName, effectOn, forceS
   const strobeFolder = STROBE_FOLDER[strobeKey] || STROBE_FOLDER.none;
   const videoFolder = (strobeKey==='kurukuru' || strobeKey==='independent');
   const hasColor = !!colorName && colorName!=='なし';
-  const cn = hasColor ? colorFileName(colorName) : 'なし';
+  const cn = hasColor ? String(colorName).split(',').map(colorFileName).join(',') : 'なし';
   const base = `stage/${stageFolder}/${strobeFolder}/${cn}`;
   if(forceStill) return {type:'img', path:`${base}.png`};
   if(hasColor && effectOn) return {type:'video', path:`${base}chs.mp4`};
@@ -2954,7 +2971,7 @@ function stageDefaultEntry(stageKey, strobeKey, colorName, effectOn, forceStill)
   const videoFolder = (strobeKey==='kurukuru' || strobeKey==='independent');
   const hasColor = !!colorName && colorName!=='なし';
   if(!hasColor && strobeKey==='none') return {type:'img', path: STAGE_BASE_FILE[stageKey] || STAGE_BASE_FILE.zensyou};
-  const cn = hasColor ? colorFileName(colorName) : 'なし';
+  const cn = hasColor ? String(colorName).split(',').map(colorFileName).join(',') : 'なし';
   const base = `stage/${stageFolder}/${strobeFolder}/${cn}`;
   if(forceStill) return {type:'img', path:`${base}.png`};
   if(hasColor && effectOn) return {type:'video', path:`${base}chs.mp4`};
@@ -3177,9 +3194,9 @@ function updateStagePreviewMedia(){
     const stageKey = state.stageState;
     const stageFolder = suspNo ? `職人用/${suspNo}` : (STAGE_FOLDER[stageKey] || STAGE_FOLDER.zensyou);
     const strobeFolder = STROBE_FOLDER[strobeKey];
-    const cn = cName ? colorFileName(cName) : 'なし';
+    const cn = cName ? (suspNo ? selectedColorNames().map(colorFileName).join(',') : colorFileName(cName)) : 'なし';
     const sel = suspNo
-      ? (()=>{ const d = stageDefaultEntryIn(stageFolder, strobeKey, cName, effectOn, customStillMode); return {type:d.type, path:d.path, custom:false, def:d}; })()
+      ? (()=>{ const d = stageDefaultEntryIn(stageFolder, strobeKey, cName ? selectedColorNames().join(',') : '', effectOn, customStillMode); return {type:d.type, path:d.path, custom:false, def:d}; })()
       : stageFileSelect(stageKey, strobeKey, cName, effectOn, customStillMode);
     const resolved = resolveAsset(sel.path);
 
@@ -3462,32 +3479,38 @@ function currentLineText(){
   if(sel && sel.toString().trim().length>0) return sel.toString().trim();
   return '';
 }
-// 要件⑦：Cue一覧の並び順に沿って Fader 列へ 1→2→…→9→0 を再割当てする
-// ver.19.10：Cue一覧のFader（自動割り当て）は 3,4,…,9,0,1,2,3,4,…,9,0 の18個を繰り返す（順番は従来どおり上から1,2,3…）
-const FADER_SEQ = ['3','4','5','6','7','8','9','0','1','2','3','4','5','6','7','8','9','0'];
+// ver.20.1：Fader番号は 3〜20 の下一桁（3…9,0,1…9,0）を順番に繰り返す
+const FADER_SEQ = Array.from({length:18}, (_,i)=> String((i+3)%10));
+function faderAt(i){ return FADER_SEQ[i % FADER_SEQ.length]; }
+// cursor以降で番号が digit になる最初の位置
+function faderPos(digit, cursor){ let k = cursor; while(faderAt(k)!==digit) k++; return k; }
+// 要件⑦：Cue一覧の並び順に沿って Fader 列を再割当てする（手動で設定した番号は維持）
 function reassignFaderFrom(startIndex, startDigit){
-  let cursor = startDigit ? FADER_SEQ.indexOf(startDigit) : (startIndex>0 ? FADER_SEQ.indexOf(state.cues[startIndex-1].fader)+1 : 0);
-  if(cursor<0) cursor = 0;
+  let cursor = startDigit ? faderPos(startDigit, 0) : startIndex;
   for(let i=startIndex;i<state.cues.length;i++){
     const c = state.cues[i];
     if(startDigit && i===startIndex){ c.faderManual = true; }
-    else if(c.faderManual && FADER_SEQ.includes(c.fader)) cursor = FADER_SEQ.indexOf(c.fader);   // 手動で設定した番号は維持
-    c.fader = FADER_SEQ[cursor % FADER_SEQ.length];
+    else if(c.faderManual && DIGIT_CYCLE.includes(c.fader)) cursor = faderPos(c.fader, cursor);
+    c.fader = faderAt(cursor);
     cursor++;
   }
 }
+// 旧版の自動採番（1,2,…9,0）のままかどうか
+function isLegacyAutoFaders(){ return state.cues.length>0 && state.cues.every((c,i)=>!c.faderManual && c.fader===DIGIT_CYCLE[i%10]); }
 // 連番から外れている番号は「手動設定」とみなす（旧データ・CSV読込用）
 function markManualFaders(){
+  if(isLegacyAutoFaders()) return;
   let cursor = 0;
   state.cues.forEach(c=>{
-    const i = FADER_SEQ.indexOf(c.fader);
-    if(i>=0 && c.fader!==FADER_SEQ[cursor%FADER_SEQ.length]){ c.faderManual = true; cursor = i; }
+    if(DIGIT_CYCLE.includes(c.fader)){
+      if(c.fader!==faderAt(cursor)){ c.faderManual = true; cursor = faderPos(c.fader, cursor); }
+    }
     cursor++;
   });
 }
 // 数字キーで使う番号：ログイン中は設定値、ログアウト中は上からの連番
 function effectiveFader(c){
-  return state.loggedIn ? c.fader : DIGIT_CYCLE[state.cues.indexOf(c) % DIGIT_CYCLE.length];
+  return state.loggedIn ? c.fader : faderAt(state.cues.indexOf(c));
 }
 
 /* ---------- ver.18.10：デフォルト3行（登場／あいさつ／退場） ---------- */
@@ -3495,28 +3518,28 @@ const DEFAULT_CUE_DEFS = [['fixed-entry','登場'],['fixed-greet','あいさつ'
 function ensureDefaultCues(){
   if(state.defaultCuesReady || !Array.isArray(state.cues)) return;
   markManualFaders();
-  const head = DEFAULT_CUE_DEFS.every((d,i)=> state.cues[i] && String(state.cues[i].line).trim()===d[1]);
-  if(head) DEFAULT_CUE_DEFS.forEach((d,i)=>{ state.cues[i].id = d[0]; state.cues[i].fixed = true; });
-  else state.cues = DEFAULT_CUE_DEFS.map(d=>({
-    id:d[0], fixed:true, sec:'-', line:d[1], audio:'-', stage:'全照', bg:'', effect:'', susp:null,
-    strobe:'なし', fade:FADE_LABEL.none, fader:'1', source:'default'
-  })).concat(state.cues.filter(c=>!c.fixed));
+  const rest = state.cues.slice();
+  const [entry, greet, exit] = DEFAULT_CUE_DEFS.map(d=>{
+    let i = rest.findIndex(c=>c.id===d[0]);
+    if(i<0) i = rest.findIndex(c=>String(c.line||'').trim()===d[1]);
+    const c = i>=0 ? rest.splice(i,1)[0] : {sec:'-', line:d[1], audio:'-', stage:'全照', bg:'', effect:'', susp:null,
+      strobe:'なし', fade:FADE_LABEL.none, fader:'', source:'default'};
+    c.id = d[0]; c.fixed = true;
+    return c;
+  });
+  state.cues = [entry, greet, ...rest, exit];
   reassignFaderFrom(0);
-  enforceFixedOrder();
   state.cues.forEach((c,i)=>{ c.orderNum = i+1; });
   state.defaultCuesReady = true;
 }
-// ver.19.10：「登場」「あいさつ」は先頭、「退場」は常に最下行。並びが変わったら順番とFaderを振り直す
-function enforceFixedOrder(){
-  if(!Array.isArray(state.cues)) return;
-  const exit = state.cues.filter(c=>c.fixed && c.id==='fixed-exit');
-  const head = state.cues.filter(c=>c.fixed && c.id!=='fixed-exit');
-  const body = state.cues.filter(c=>!c.fixed);
-  const next = head.concat(body, exit);
-  if(next.length===state.cues.length && next.every((c,i)=>c===state.cues[i])) return;
-  state.cues = next;
+// ver.20.1：「退場」は常に一番下。移動したときは順番と自動のFader番号を振り直す
+function pinExitLast(){
+  const i = state.cues.findIndex(c=>c.id==='fixed-exit');
+  if(i<0 || i===state.cues.length-1) return false;
+  state.cues.push(state.cues.splice(i,1)[0]);
+  state.cues.forEach((c,k)=>{ c.orderNum = k+1; });
   reassignFaderFrom(0);
-  state.cues.forEach((c,i)=>{ c.orderNum = i+1; });
+  return true;
 }
 function normalCues(){ return state.cues.filter(c=>!c.fixed); }
 // ログアウト中のデフォルト3行の秒数は「-」固定
@@ -3533,9 +3556,8 @@ function fillLoadedDefaults(data){
 //   順番（orderNum）は並べ替え後の上から1,2,3…で振り直す。ログイン中のFader番号（手動設定）は触らない。
 function sortCuesBySec(){
   state.cues.sort((a,b)=>{
-    const ra = (a.fixed && a.id==='fixed-exit') ? 2 : (a.fixed ? 0 : 1), rb = (b.fixed && b.id==='fixed-exit') ? 2 : (b.fixed ? 0 : 1);
-    if(ra!==rb) return ra-rb;
-    if(a.fixed && b.fixed) return 0;
+    const rank = c=> c.id==='fixed-exit' ? 2 : (c.fixed ? 0 : 1);   // 退場は常に最後
+    if(a.fixed || b.fixed) return rank(a)-rank(b);
     const av = parseFloat(a.sec), bv = parseFloat(b.sec);
     const aNan = isNaN(av), bNan = isNaN(bv);
     if(aNan && bNan) return 0;
@@ -3587,7 +3609,7 @@ function recordCue(sec, source){
     audio: currentAudioLabelForCue(),
     stage: state.stageState==='shokunin' ? ('職人 ' + suspensionList().map(SUSP_CHAR).join('')).trim() : (stageLabelMap[state.stageState] || state.stageState),
     // 追加要望⑧：Effectが「照明職人用」の場合、背景欄は色名ではなく「-」を記録する
-    bg: (state.effectType==='original' && state.effectSubMode==='original') ? '-' : (currentColorName() || ''),
+    bg: (state.effectType==='original' && state.effectSubMode==='original') ? '-' : (state.stageState==='shokunin' ? selectedColorNames().join(',') : (currentColorName() || '')),
     effect: effectMark,
     susp: (state.stageState==='shokunin' && state.suspensionNo) ? state.suspensionNo : null,   // ver.18.6 ⑨
     strobe: strobeLabel,
@@ -3604,6 +3626,7 @@ function recordCue(sec, source){
   // Ver.9.1：「順番だけ記録」のときは並べ替えず、記録した順（＝事前に指定した順番）のままにする
   if(orderOnly){ state.cues.forEach((c,i)=>{ c.orderNum = i+1; }); }
   else sortCuesBySec();
+  pinExitLast();
   reassignFaderFrom(0);
   renderCueTable();
   saveState();
@@ -3857,7 +3880,7 @@ function liveNow(){
   ensureCueIds();
   if(normalCues().length && !normalCues().some(isReflected)){
     startShowPlayback();                              // タイマー開始で反映状況がリセットされるので、先に開始する
-    state.cues.filter(c=>c.fixed).forEach(markReflected);
+    state.cues.filter(c=>c.fixed && c.id!=='fixed-exit').forEach(markReflected);
   }
   const cue = findNextCueAny();
   if(!cue) return;
@@ -4120,8 +4143,9 @@ function applyCueToStage(cue){
 
   if(state.bgColorMode==='on'){
     if(cue.bg){
-      const idx = COLOR_PALETTE.findIndex(c=>c.name===cue.bg);
-      state.activeColorIndex = idx>=0 ? idx : null;
+      const ids = String(cue.bg).split(',').map(n=>COLOR_PALETTE.findIndex(c=>c.name===n.trim())).filter(i=>i>=0);
+      state.shokuninColors = ids;
+      state.activeColorIndex = ids.length ? ids[0] : null;
     }else{
       state.activeColorIndex = null;
     }
@@ -4273,9 +4297,9 @@ function reflectCueForGame(cue){
 
 function renderCueTable(){
   ensureCueIds();
-  enforceFixedOrder();
-  // 表示前に、fader未設定の行があれば連番を振っておく
-  if(state.cues.some(c=>!c.fader)) reassignFaderFrom(0);
+  pinExitLast();
+  // 表示前に、fader未設定の行や旧版の連番があれば振り直す
+  if(state.cues.some(c=>!c.fader) || isLegacyAutoFaders()) reassignFaderFrom(0);
   if(!state.loggedIn) ensureOrderNums();
 
   CUE_TBODY_IDS.forEach(id=>{
@@ -4285,7 +4309,7 @@ function renderCueTable(){
     // 追加要望③：ログイン状態に応じてヘッダー表示を「Fader」⇔「順番」に切り替える
     // 追加要望④：本番モード中はFader列見出しを「F」に短縮する
     const headerEl = document.getElementById(FADER_HEADER_IDS[id]);
-    if(headerEl) headerEl.textContent = state.locked ? 'F' : (state.loggedIn ? 'Fader' : '順番');
+    if(headerEl) headerEl.textContent = state.locked ? 'F' : 'Fader';
 
     body.innerHTML='';
     const nextPendingCue = timingModeOn ? state.cues.find(isPendingCue) : null;   // Ver.9.1：次に「今」で確定されるCue
@@ -4314,7 +4338,7 @@ function renderCueTable(){
         faderTd.textContent = '-';
         faderTd.contentEditable = 'false';
       }else if(!state.loggedIn){
-        faderTd.textContent = String(idx+1);   // ver.18.10：ログアウト中は上からの連番（編集不可）
+        faderTd.textContent = faderAt(idx);   // ver.18.10：ログアウト中は上からの連番（編集不可）
       }else if(state.locked){
         faderTd.textContent = c.fader || '';
       }else{
@@ -4322,7 +4346,7 @@ function renderCueTable(){
         faderTd.contentEditable = 'true';
         faderTd.addEventListener('blur', ()=>{
           const v = (faderTd.textContent||'').trim();
-          if(FADER_SEQ.includes(v) && v!==c.fader){
+          if(DIGIT_CYCLE.includes(v) && v!==c.fader){
             reassignFaderFrom(idx, v);
             renderCueTable();
             saveState();
@@ -4591,7 +4615,7 @@ function importSheetCsv(text){
     };
   });
   // Fader（順番）が読み込んだCSVに無い、または重複・不正のときは、連番を振り直す
-  if(state.cues.some(c=>!FADER_SEQ.includes(c.fader))) reassignFaderFrom(0);
+  if(state.cues.some(c=>!DIGIT_CYCLE.includes(c.fader))) reassignFaderFrom(0);
   markManualFaders();
   state.cues.forEach((c,i)=>{ c.orderNum = i+1; });
   state.defaultCuesReady = false;
@@ -5142,7 +5166,7 @@ $('#printBtn').addEventListener('click', ()=>{
     `<h2>キューシート一覧</h2>` +
     `<table border="1" style="width:100%;border-collapse:collapse;">
       <tr><th>Fader</th><th>秒数</th><th>音源</th><th>セリフ</th><th>舞台</th><th>背景</th><th>Effect</th><th>ストロボ</th><th>フェード</th></tr>
-      ${state.cues.map((c,i)=>`<tr><td>${state.loggedIn ? (c.fader||'') : i+1}</td><td>${cueSecText(c)}</td><td>${c.audio}</td><td>${c.line}</td><td>${c.stage}</td><td>${c.bg}</td><td>${c.effect}</td><td>${c.strobe}</td><td>${c.fade}</td></tr>`).join('')}
+      ${state.cues.map((c,i)=>`<tr><td>${state.loggedIn ? (c.fader||'') : faderAt(i)}</td><td>${cueSecText(c)}</td><td>${c.audio}</td><td>${c.line}</td><td>${c.stage}</td><td>${c.bg}</td><td>${c.effect}</td><td>${c.strobe}</td><td>${c.fade}</td></tr>`).join('')}
     </table>`;
   window.print();
 });
@@ -5385,7 +5409,7 @@ function strobeDisplayLabel(label){
 // 区切り：名称は「＋」、フェーダー番号は「、」。並び順：舞台→背景→ストロボ→Effect。
 function comboForCue(cue){
   const stage = String(cue.stage||'').trim();
-  const bg = String(cue.bg||'').trim();
+  const bg = String(cue.bg||'').split(',')[0].trim();
   const strobe = normalizeStrobeLabel(cue.strobe);
   const effRaw = String(cue.effect||'').trim();
   const effNo = (effRaw && !isNaN(parseInt(effRaw,10)) && String(parseInt(effRaw,10))===effRaw) ? parseInt(effRaw,10) : null;
@@ -5781,7 +5805,7 @@ function isNoneStrobe(label){ return normalizeStrobeLabel(label)==='なし'; }
 // 追加要望⑦：CSV出力（テンプレ変換用）でも同じ変換内容を使うため、行データの計算をここに切り出す
 function computeInputModeRow(c){
   const stage = String(c.stage||'').trim();
-  const bg = String(c.bg||'').trim();
+  const bg = String(c.bg||'').split(',')[0].trim();
   const strobe = normalizeStrobeLabel(c.strobe);
   const stageT = (stage && stage!=='暗転') ? findTemplateByName(stage) : null;
   const bgT = bg ? findTemplateByName(bg) : null;
