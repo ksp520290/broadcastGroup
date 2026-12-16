@@ -594,3 +594,14 @@ body.locked .cue-table tr.cue-row.cue-strobe-eff2 td{background:transparent;}
   .cast-panel{ z-index:60; }
   .cast-row input[type=text]{ width:90px; }
 }
+
+/* ver.18.10 */
+.extra-line{display:flex;flex-direction:column;gap:2px;font-size:12px;font-weight:bold;margin:6px 0;}
+.extra-line textarea{width:100%;box-sizing:border-box;resize:vertical;font:inherit;font-weight:normal;padding:6px;background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:6px;}
+.cast-row{cursor:pointer;}
+.cast-row.cast-selected{outline:3px solid var(--accent);outline-offset:-1px;}
+.hist-audio-btn{min-width:28px;margin-left:4px;}
+.hist-audio-row{display:flex;align-items:center;gap:8px;margin:8px 0;}
+.hist-audio-row span:first-child{flex:1;}
+.hist-audio-row.current{font-weight:bold;}
+@media print{ .extra-line{display:none !important;} }

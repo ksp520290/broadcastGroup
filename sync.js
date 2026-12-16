@@ -30,12 +30,12 @@
   /* ---------- 通信 ---------- */
   const SV = {'.sv':'timestamp'};
   async function put(path, body){
-    const r = await fetch(`${db}/runtimeboard/${room}/${path}.json`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    const r = await fetch(`${db}/rooms/${room}/${path}.json`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
     if(!r.ok) throw new Error('書き込みに失敗しました（HTTP '+r.status+'）。Realtime Databaseのルールを確認してください。');
     return r.json();
   }
   async function getRoom(){
-    const r = await fetch(`${db}/runtimeboard/${room}.json`);
+    const r = await fetch(`${db}/rooms/${room}.json`);
     if(!r.ok) throw new Error('読み込みに失敗しました（HTTP '+r.status+'）。Realtime Databaseの作成とルールを確認してください。');
     return r.json();
   }

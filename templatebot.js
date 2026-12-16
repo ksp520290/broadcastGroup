@@ -117,7 +117,7 @@
       susp: null, strobe: c.strobe, fade: c.fade, fader: '1', source: 'template',
       stageItemsSnapshot: JSON.parse(JSON.stringify(state.stageItems||[]))
     }));
-    state.cues = append ? state.cues.concat(made) : made;
+    state.cues = append ? state.cues.concat(made) : state.cues.filter(c=>c.fixed).concat(made);
     if(typeof reassignFaderFrom==='function') reassignFaderFrom(0);
     renderCueTable(); saveState();
     close();

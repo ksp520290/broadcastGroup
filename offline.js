@@ -37,19 +37,27 @@
   async function blobOf(src){
     try{ const r = await fetch(src); if(!r.ok) return null; return await r.blob(); }catch(e){ return null; }
   }
+  // 現在の音源と、履歴（スナップショット）が参照する音源
+  function allTracks(){
+    const list = state.audioSources.slice();
+    (state.versionMemos||[]).forEach(m=> ((m.snapshot && m.snapshot.historyAudio) || []).forEach(t=> list.push(t)));
+    return list.filter(t=>t && t.id);
+  }
+  window.offlineAudioGet = id => idbGet(id).catch(()=>null);
+  window.offlineSyncNow = ()=> syncStore();
   // 追加済みの音源をIndexedDBへ保存（未保存のものだけ）。削除された音源の保存分は消す
   async function syncStore(){
     if(busy || typeof state==='undefined' || !Array.isArray(state.audioSources)) return;
     busy = true;
     try{
-      for(const t of state.audioSources){
-        if(!t || !t.id || saved.has(t.id) || typeof t.src!=='string' || !t.src.startsWith('blob:')) continue;
+      for(const t of allTracks()){
+        if(saved.has(t.id) || typeof t.src!=='string' || !/^(blob|data):/.test(t.src)) continue;
         const b = await blobOf(t.src);
         if(!b) continue;
         await idbPut(t.id, {blob:b, type:b.type, name:t.name||'', size:b.size, ts:Date.now()});
         saved.add(t.id);
       }
-      const keep = new Set(state.audioSources.map(t=>t.id));
+      const keep = new Set(allTracks().map(t=>t.id));
       for(const k of await idbKeys()){ if(!keep.has(k)){ await idbDel(k); saved.delete(k); } }
       report();
     }catch(e){ status('⚠ オフライン用の音源保存に失敗しました：'+(e && e.message ? e.message : e)+'（保存容量が足りない可能性があります）'); }
@@ -57,10 +65,9 @@
   }
   // 起動時：ページ再読み込みで無効になった音源のblob:URLを、IndexedDBの内容から作り直す
   async function restore(){
-    if(typeof state==='undefined' || !Array.isArray(state.audioSources) || !state.audioSources.length) return;
+    if(typeof state==='undefined' || !Array.isArray(state.audioSources) || !allTracks().length) return;
     let changed = 0;
-    for(const t of state.audioSources){
-      if(!t || !t.id) continue;
+    for(const t of allTracks()){
       if(typeof t.src==='string' && t.src.startsWith('blob:')){
         const alive = await blobOf(t.src); if(alive){ saved.add(t.id); continue; }   // まだ有効（同一セッション）
       }
@@ -72,6 +79,7 @@
     if(changed){
       if(typeof renderAudioTracks==='function') renderAudioTracks();
       if(typeof saveState==='function') saveState();
+      if(typeof renderVersionMemos==='function') renderVersionMemos();
     }
     report();
   }

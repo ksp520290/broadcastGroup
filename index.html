@@ -506,7 +506,9 @@
             </div>
             <div class="timing-host"></div>
           </div>
+          <label class="extra-line">あいさつ<textarea id="greetingInput" rows="2" placeholder="あいさつの言葉を入力"></textarea></label>
           <div id="scriptEditor" contenteditable="true" class="script-editor"></div>
+          <label class="extra-line">最後の一言<textarea id="lastWordInput" rows="2" placeholder="最後の一言を入力"></textarea></label>
           <p class="hint">※ セリフ冒頭「話者名：」形式で自動マッチング。複数話者は「うさぎ、かめ：」「うさぎ・かめ：」「うさぎ/かめ：」のように区切ってください。</p>
         </div>
         <div class="game-cue-panel">
@@ -645,6 +647,7 @@
 <script src="script.js"></script>
 <script src="sync.js"></script>
 <script src="offline.js"></script>
+<script src="history-audio.js"></script>
 <script src="templatebot.js"></script>
 </body>
 </html>

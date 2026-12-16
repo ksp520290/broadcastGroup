@@ -172,6 +172,9 @@ let state = {
   cast:[],                 // {id,name,actor,mic,color,edit}
   scriptHTML:'',
   gdocUrl:'',
+  greetingText:'',          // ver.18.10：あいさつ
+  lastWordText:'',          // ver.18.10：最後の一言
+  defaultCuesReady:false,   // ver.18.10：デフォルト3行を用意済みか
   cues:[],                  // {sec,line,audio,stage,bg,effect,strobe,fade,fader,source,stageItemsSnapshot}
   stageState:'zensyou',
   activeColorIndex:null,    // COLOR_PALETTE のインデックス
@@ -814,13 +817,13 @@ function buildGeneralTutorialSteps(){
       ? '台本や歌詞がある場合、切り替えてほしいタイミングを選択して黄色い「📍Cue記録」を押してください。この時点では秒数は「-」（未確定）のままで大丈夫です。\n*照明を選ぶ→歌詞を選んでCue記録*を演出の最後までシーンの数だけ繰り返してください。'
       : '台本がない場合、*照明を選ぶ→Cue記録*を演出の最後までシーンの数だけ繰り返してください。この時点では秒数は「-」（未確定）のままで大丈夫です。',
     {target:cueBtn, place:'below-target-left', onEnter:()=>guideSwitchTab(recTab),
-     check:()=>guideCheck(state.cues.length>=1, `Cueを ${state.cues.length} 件記録しました（続けて追加できます）`, 'まだCueがありません')});
+     check:()=>guideCheck(normalCues().length>=1, `Cueを ${normalCues().length} 件記録しました（続けて追加できます）`, 'まだCueがありません')});
   // ver.17.2：台本あり（song）→「台本」タブ内、台本なし（other）→「動画」タブ内のタイミングモードボタンを黄色い枠で示す
   add(5, 'タイミングを指定する',
     `「${hasScript ? '台本' : '動画'}」タブの「⏱️タイミングモード」を押すと「今」ボタンが現れます。先に「▶音源再生」で音源や動画を再生しておき、タイミングを切り替えたい場所で「今」を押すと、Cue一覧の上から順に、その時点の秒数が確定します。押し間違えたら「↩1つ戻す」で戻せます。すべてのCueの秒数が確定したら完了です。`,
     {target:`#tab-${recTab} .timing-toggle-btn`, place:'below-target-left-pane', onEnter:()=>guideSwitchTab(recTab),
      check:()=>{
-       const total = state.cues.length, pend = pendingCues().length;
+       const total = normalCues().length, pend = pendingCues().length;
        if(!total) return guideCheck(false, '', 'まだCueがありません。前のステップで「Cue記録」をしてください');
        return guideCheck(pend===0, `すべてのCue（${total}件）の秒数が確定しました！`, `秒数が未確定のCueが残り ${pend} 件あります`);
      }});
@@ -1204,6 +1207,7 @@ function applyAllSettingsToUI(){
   $('#lockModeToggle').textContent = state.locked ? '🔒 本番モード' : '🔓 練習モード';
   $('#darkModeToggle').textContent = state.darkMode ? '☀' : '🌙';
   $('#scriptEditor').innerHTML = state.scriptHTML || '';
+  syncExtraLineInputs();
   $('#gdocUrlInput').value = state.gdocUrl || '';
   ensureDataShapes();   // ver.15.2：動画一覧から現在の動画（rehearsalVideoSrc）を復元するため、先に実行する
   // 追加要望⑦：保存済みの動画タブの動画を復元する
@@ -1313,7 +1317,7 @@ $('#swStartBtn').addEventListener('click', ()=>{
     updateSWDisplay();
   }, 100);
   // 追加要望⑤：本番モードでゼロから開始する場合は反映済み（グレー）状態をリセットする
-  if(state.locked && state.stopwatch.elapsed<50){
+  if(state.locked && state.stopwatch.elapsed<50 && performance.now()>keepReflectionUntil){
     resetGameReflection();
   }
 });
@@ -1340,13 +1344,17 @@ function buildSnapshot(){
     stageState:state.stageState, activeColorIndex:state.activeColorIndex,
     bgColorMode:state.bgColorMode, effectOnOff:state.effectOnOff, effectKind:state.effectKind, effectType:state.effectType,
     strobeOn:state.strobeOn, strobeMode:state.strobeMode, effectOn:state.effectOn, effectSubMode:state.effectSubMode,
-    fadeMode:state.fadeMode, fadeDurationSec:state.fadeDurationSec, stageItems:state.stageItems, gdocUrl:state.gdocUrl
+    fadeMode:state.fadeMode, fadeDurationSec:state.fadeDurationSec, stageItems:state.stageItems, gdocUrl:state.gdocUrl,
+    greetingText:state.greetingText, lastWordText:state.lastWordText, defaultCuesReady:state.defaultCuesReady,
+    // ver.18.10：履歴から再生する音源（本体はメモリとIndexedDBで保持）
+    historyAudio:(state.audioSources||[]).map(t=>({id:t.id, name:t.name||'', src:t.src, startOffset:t.startOffset||0}))
   }));
 }
 $('#versionMemoAddBtn').addEventListener('click', ()=>{
   const val = $('#versionMemoInput').value.trim();
   if(!val) return;
   state.versionMemos.unshift({id:uid(), text:val, date:new Date().toLocaleString('ja-JP'), snapshot:buildSnapshot()});
+  if(window.offlineSyncNow) window.offlineSyncNow();
   $('#versionMemoInput').value='';
   renderVersionMemos();
   saveState();
@@ -1369,6 +1377,7 @@ function restoreDefaultHistory(entry){
     if(json.subTitles) delete json.subTitles[String(n)];
   }
   const mergeInfo = mergeImportedSubEffect(json, label);
+  fillLoadedDefaults(json);
   state = Object.assign(state, json);
   state.cfxCurrentNo = nextBlankEffectNo(state.cfxCurrentNo || 1);
   state.cfxOwnedNo = null;
@@ -1406,12 +1415,16 @@ function renderVersionMemos(){
       if(!m.snapshot) return;
       // 要件⑦：復元前の確認画面でどの時点の履歴かを表示する
       if(confirm(`「${m.text}」（${m.date} 時点）の状態に復元しますか？現在の内容は上書きされます。`)){
-        Object.assign(state, m.snapshot);
+        const snap = deepClone(m.snapshot);
+        delete snap.historyAudio;   // 音源の一覧は復元では変えない
+        fillLoadedDefaults(snap);
+        Object.assign(state, snap);
         applyAllSettingsToUI();
         saveState();
       }
     });
     li.appendChild(titleBtn);
+    if(window.appendHistoryAudioButtons) window.appendHistoryAudioButtons(li, m);   // ver.18.10：音源番号①②…
     // 履歴の削除ボタン
     const delBtn = document.createElement('button');
     delBtn.className = 'memo-del-btn';
@@ -1511,6 +1524,14 @@ function renderCastList(){
     const row = document.createElement('div');
     row.className='cast-row';
     row.style.borderLeft = `6px solid ${c.color}`;
+    if(c.id===selectedCastId) row.classList.add('cast-selected');
+    // ver.18.10：行（名前や余白）をタップして選択／解除
+    row.addEventListener('click', e=>{
+      if(e.target.closest('button, input')) return;
+      selectedCastId = (selectedCastId===c.id) ? null : c.id;
+      lastEditorRange = null;
+      renderCastList();
+    });
 
     const nameSpan = document.createElement('span');
     nameSpan.textContent = c.name;
@@ -1591,6 +1612,7 @@ function renderCastList(){
 
     wrap.appendChild(row);
   });
+  updateAssignButton();
 }
 
 /* ============================================================
@@ -1609,6 +1631,14 @@ $all('.tab-btn').forEach(btn=>{
    台本エディタ（リッチテキスト / ルビ / ト書き / 自動マッチング）
    ============================================================ */
 const scriptEditor = $('#scriptEditor');
+function syncExtraLineInputs(){
+  [['#greetingInput','greetingText'],['#lastWordInput','lastWordText']].forEach(([sel,key])=>{
+    const el = $(sel); el.value = state[key] || ''; el.readOnly = !!state.locked;
+  });
+}
+[['#greetingInput','greetingText'],['#lastWordInput','lastWordText']].forEach(([sel,key])=>{
+  $(sel).addEventListener('input', e=>{ state[key] = e.target.value; saveState(); });
+});
 scriptEditor.addEventListener('input', ()=>{ state.scriptHTML = scriptEditor.innerHTML; saveState(); });
 scriptEditor.addEventListener('paste', ()=>{
   setTimeout(()=>{ state.scriptHTML = scriptEditor.innerHTML; saveState(); }, 0);
@@ -1652,11 +1682,12 @@ function normalizeScriptLines(){
     if(el.nodeType!==1) return;
     if(!/<br\s*\/?>/i.test(el.innerHTML)) return;
     const parts = el.innerHTML.split(/<br\s*\/?>/i);
+    if(parts.length>1 && !parts[parts.length-1].trim()) parts.pop();   // 末尾の<br>だけでは分割しない
     if(parts.length<=1) return;
     const frag = document.createDocumentFragment();
     parts.forEach(part=>{
-      const newEl = document.createElement(el.tagName);
-      newEl.innerHTML = part;
+      const newEl = el.cloneNode(false);   // 話者・ト書きの情報を引き継ぐ
+      newEl.innerHTML = part || '<br>';
       frag.appendChild(newEl);
     });
     el.replaceWith(frag);
@@ -1780,7 +1811,45 @@ function withTempBlankLinesAroundSelection(fn){
   }
 }
 
+/* ver.18.10：①配役をタップして選択 → ②台本の行を選択（またはカーソル）→ ③「話者割り当て」
+   配役を選んでいないときは、これまでどおり自動で割り当てる */
+let selectedCastId = null, lastEditorRange = null;
+document.addEventListener('selectionchange', ()=>{ const r = editorRange(); if(r) lastEditorRange = r; });
+function updateAssignButton(){
+  const c = state.cast.find(x=>x.id===selectedCastId);
+  if(!c) selectedCastId = null;
+  $('#autoMatchBtn').textContent = c ? `話者割り当て（${c.name}）` : '話者割り当て';
+}
+function setLineSpeakers(line, chars){
+  line.querySelectorAll('.speaker-dot').forEach(d=>d.remove());
+  line.classList.add('speaker-highlight');
+  line.style.borderLeft = `4px solid ${chars[0].color}`;
+  line.dataset.speaker = chars.map(c=>c.name).join(',');
+  line.dataset.mic = chars[0].mic;
+  chars.forEach(c=>{
+    const dot = document.createElement('span');
+    dot.className = 'speaker-dot';
+    dot.style.background = c.color;
+    dot.title = c.name;
+    line.insertBefore(dot, line.firstChild);
+  });
+}
+function assignSelectedSpeaker(){
+  const char = state.cast.find(c=>c.id===selectedCastId);
+  const range = editorRange() || (lastEditorRange && scriptEditor.contains(lastEditorRange.startContainer) ? lastEditorRange : null);
+  if(!range){ alert('割り当てたい台本の行を選択するか、行の中をタップしてから「話者割り当て」を押してください。'); return; }
+  let count = 0;
+  linesInRange(range).forEach(line=>{
+    if(line.classList.contains('tokaki') || !getCleanLineText(line).trim()) return;
+    setLineSpeakers(line, [char]);
+    count++;
+  });
+  state.scriptHTML = scriptEditor.innerHTML;
+  saveState();
+  alert(count ? `${count} 行を「${char.name}」に割り当てました。` : '割り当てできる行がありません（空の行・ト書き行は対象外です）。');
+}
 $('#autoMatchBtn').addEventListener('click', ()=>{
+  if(state.cast.some(c=>c.id===selectedCastId)){ assignSelectedSpeaker(); return; }
   withTempBlankLinesAroundSelection(runAutoMatch);
 });
 function runAutoMatch(){
@@ -1867,19 +1936,65 @@ function voiceParamsForLine(line){
   return VOICE_PARAMS[voiceKey] || VOICE_PARAMS[VOICE_CYCLE[0]];
 }
 
-// Ver.6.0 要件3.2：範囲選択がある場合は、その先頭セリフから読み上げを開始する
-// （選択範囲の終端では止めず、そのまま台本の最後まで読み進める）
-function getSelectionStartLineIndex(lines){
-  const sel = window.getSelection();
-  if(!sel || sel.rangeCount===0 || sel.isCollapsed || sel.toString().trim().length===0) return null;
-  const range = sel.getRangeAt(0);
-  const findLineIndex = node=>{
-    while(node && node.parentNode !== scriptEditor && node !== scriptEditor) node = node.parentNode;
-    return lines.indexOf(node);
-  };
-  const startIdx = findLineIndex(range.startContainer);
-  return startIdx>=0 ? startIdx : null;
+/* ---------- ver.18.10：台本エディタの選択範囲 → 対象の行 ---------- */
+// ブロック要素に入っていない文字列は <div> で包み、入れ子の段落はほどいて「1行＝1要素」にする
+function ensureLineWrappers(){
+  const isBlock = n=> n.nodeType===1 && /^(DIV|P)$/.test(n.tagName);
+  Array.from(scriptEditor.children).forEach(el=>{
+    if(isBlock(el) && Array.from(el.children).some(isBlock)) el.replaceWith(...el.childNodes);
+  });
+  let box = null;
+  Array.from(scriptEditor.childNodes).forEach(n=>{
+    if(isBlock(n)){ box = null; return; }
+    if(!box){
+      if(n.nodeType===3 && !n.textContent.trim()) return;
+      box = document.createElement('div');
+      scriptEditor.insertBefore(box, n);
+    }
+    box.appendChild(n);
+  });
 }
+function editorRange(){
+  const sel = window.getSelection();
+  if(!sel || sel.rangeCount===0) return null;
+  const r = sel.getRangeAt(0);
+  return (scriptEditor.contains(r.startContainer) && scriptEditor.contains(r.endContainer)) ? r.cloneRange() : null;
+}
+// 範囲（range）にかかる行を返す。行分割でDOMが変わるため、先に目印を入れてから整形する
+function linesInRange(range){
+  if(!range) return [];
+  const mark = ()=>{ const m = document.createElement('span'); m.dataset.selMark = '1'; return m; };
+  const first = mark(), last = mark();
+  const end = range.cloneRange(); end.collapse(false);
+  // 終了位置が次の行の先頭（何も選んでいない）の場合は、その行を含めない
+  if(!range.collapsed){
+    let line = range.endContainer;
+    while(line && line!==scriptEditor && line.parentNode!==scriptEditor) line = line.parentNode;
+    if(line && line!==scriptEditor && line.previousSibling){
+      const head = document.createRange(); head.selectNodeContents(line); head.setEnd(range.endContainer, range.endOffset);
+      if(head.toString()===''){ end.selectNodeContents(line.previousSibling); end.collapse(false); }
+    }
+  }
+  end.insertNode(last);
+  const begin = range.cloneRange(); begin.collapse(true); begin.insertNode(first);
+  // エディタ直下に置かれた目印は、隣の行の中へ移す
+  if(first.parentNode===scriptEditor && first.nextElementSibling && /^(DIV|P)$/.test(first.nextElementSibling.tagName)) first.nextElementSibling.prepend(first);
+  if(last.parentNode===scriptEditor && last.previousElementSibling && /^(DIV|P)$/.test(last.previousElementSibling.tagName)) last.previousElementSibling.append(last);
+  ensureLineWrappers();
+  const lines = getScriptLines();
+  const at = m=> lines.findIndex(l=>l.contains(m));
+  let i = at(first), j = at(last);
+  const marked = [first, last].map(m=>m.parentNode);
+  first.remove(); last.remove();
+  const out = (i<0 || j<0) ? [] : lines.slice(Math.min(i,j), Math.max(i,j)+1);
+  marked.forEach(p=>{ if(p && p!==scriptEditor && !p.childNodes.length) p.remove(); });
+  scriptEditor.normalize();   // 目印で分かれた文字を1つに戻す
+  state.scriptHTML = scriptEditor.innerHTML;
+  return out.filter(l=>l.isConnected);
+}
+// ボタンを押しても台本の選択が外れないようにする
+['#speakRowBtn','#autoMatchBtn'].forEach(s=> $(s).addEventListener('pointerdown', e=>e.preventDefault()));
+['#speakRowBtn','#autoMatchBtn'].forEach(s=> $(s).addEventListener('mousedown', e=>e.preventDefault()));
 
 /* ============================================================
    Ver.6.0 要件3：外部TTS（VOICEVOX / COEIROINK 等）エンジン連携
@@ -1919,29 +2034,40 @@ function ttsParamsForLine(line){
 let currentReadingLineFullText = '';
 let ttsAudioEl = null;
 
+let ttsSession = 0;
+function stopReading(){
+  if(!isReading) return;
+  isReading = false;
+  ttsSession++;
+  speechSynthesis.cancel();
+  if(ttsAudioEl){ ttsAudioEl.onplay = ttsAudioEl.onended = ttsAudioEl.onerror = null; ttsAudioEl.pause(); ttsAudioEl.removeAttribute('src'); }
+  $('#speakRowBtn').textContent = '🔊 読み上げ';
+}
 $('#speakRowBtn').addEventListener('click', ()=>{
-  if(isReading){
-    speechSynthesis.cancel();
-    if(ttsAudioEl){ ttsAudioEl.pause(); ttsAudioEl.src=''; }
-    isReading = false;
-    $('#speakRowBtn').textContent = '🔊 読み上げ';
-    return;
-  }
-  const lines = getScriptLines();
-  const selStartIdx = getSelectionStartLineIndex(lines);
-  const startIndex = selStartIdx!=null ? selStartIdx : 0;
-  const endIndex = lines.length-1;
+  if(isReading){ stopReading(); return; }
+  const range = editorRange();
+  const selected = !!(range && !range.collapsed && range.toString().trim());
+  let targets;
+  if(selected) targets = linesInRange(range);                 // 選択した行だけを読み、終了行で止める
+  else { ensureLineWrappers(); targets = getScriptLines(); }  // 未選択：台本全体
+  const allCount = getScriptLines().length;
 
   const queue = [];
-  for(let i=startIndex;i<=endIndex;i++){
-    const line = lines[i];
-    if(line.classList && line.classList.contains('tokaki')) continue;
-    if(lines.length>1 && !line.dataset.mic) continue;
+  targets.forEach(line=>{
+    if(line.classList && line.classList.contains('tokaki')) return;
+    if(allCount>1 && !line.dataset.mic) return;
     const fullText = extractReadableText(line).trim();
     const readable = fullText.replace(SPEAKER_PREFIX_RE,'').trim();
     if(readable) queue.push({text:readable, fullText, line});
+  });
+  if(!selected){
+    // あいさつ → 台本 → 最後の一言 の順に読む
+    const extra = t=>({text:t.trim(), fullText:t.trim(), line:{dataset:{}}});
+    if((state.greetingText||'').trim()) queue.unshift(extra(state.greetingText));
+    if((state.lastWordText||'').trim()) queue.push(extra(state.lastWordText));
   }
   if(queue.length===0){ alert('読み上げ可能な行がありません（マイク割当・ト書き設定・選択範囲をご確認ください）。'); return; }
+  const session = ++ttsSession;
 
   // 音声合成の準備中は「音声生成中」と表示する
   isReading = true;
@@ -1982,16 +2108,17 @@ $('#speakRowBtn').addEventListener('click', ()=>{
     const item = queue[idx];
     const readyPromise = preparedPromise || prepareItem(item);
     readyPromise.then(prepared=>{
-      if(!isReading) return; // 途中で停止された
+      if(!isReading || session!==ttsSession) return; // 途中で停止された
       let nextPreparedPromise = null;
       const onLineStart = ()=>{
-        if(!started){ started = true; $('#speakRowBtn').textContent = '⏹ 停止'; }
+        if(session!==ttsSession) return;
+        if(!started){ started = true; $('#speakRowBtn').textContent = '⏸ 一時停止'; }
         // 要件3.2：現在（および直前）読み上げ中の行のセリフをCue記録用に保持する
         currentReadingLineFullText = item.fullText;
         if(idx+1<queue.length){ nextPreparedPromise = prepareItem(queue[idx+1]); }
       };
       const advance = ()=>{
-        setTimeout(()=>{ if(isReading) playSequential(idx+1, nextPreparedPromise); }, 300);
+        setTimeout(()=>{ if(isReading && session===ttsSession) playSequential(idx+1, nextPreparedPromise); }, 300);
       };
       if(prepared.kind==='audio'){
         if(!ttsAudioEl){ ttsAudioEl = new Audio(); }
@@ -2143,6 +2270,7 @@ function playTrackById(trackId){
   // 追加要望⑨：複数音源が同時に流れてしまう不具合を防ぐため、再生開始時に他の音源トラックを停止する
   Object.values(audioTrackEls).forEach(t=>{ if(t.audioEl && t.audioEl!==audioEl && !t.audioEl.paused) t.audioEl.pause(); });
   if(track.startOffset && audioEl.currentTime===0) audioEl.currentTime = track.startOffset;
+  if(window.pauseHistoryAudio) window.pauseHistoryAudio();
   audioEl.play();
   if(playBtn) playBtn.textContent = '⏸';
   state.currentAudioTrackId = track.id;
@@ -2239,7 +2367,7 @@ function renderAudioTracks(){
     });
 
     // 追加要望⑨：一時停止アイコンは「⏸」（異体字セレクタなし）に統一する
-    playBtn.addEventListener('click', ()=> togglePlayPauseTrack(track.id));
+    playBtn.addEventListener('click', ()=>{ if(!audioEl.paused) stopReading(); togglePlayPauseTrack(track.id); });
     audioEl.addEventListener('loadedmetadata', ()=>{
       seek.max = audioEl.duration || 0;
     });
@@ -2426,6 +2554,9 @@ $('#strobeToggleBtn').addEventListener('click', ()=>{
 // ver.18.6 ⑨：サスペンションライト（⑨〜㉒）の指定ボタン。もう一度押すと指定を解除する
 const SUSPENSION_ROWS = [[9,10,11,12,13,14],[15,16,17,18,19,20,21,22]];
 const SUSP_CHAR = n => n<=20 ? String.fromCodePoint(0x2460+n-1) : String.fromCodePoint(0x3251+n-21);   // ⑨〜⑳(U+2468〜2473)、㉑㉒(U+3251〜3252)
+function suspensionList(){
+  return String(state.suspensionNo||'').split(',').map(Number).filter(Boolean);
+}
 function renderSuspensionButtons(){
   SUSPENSION_ROWS.forEach((nums, i)=>{
     const host = $('#suspensionRow'+(i+1)); if(!host) return;
@@ -2436,13 +2567,16 @@ function renderSuspensionButtons(){
         b.type = 'button'; b.className = 'susp-btn'; b.dataset.susp = String(n);
         b.textContent = SUSP_CHAR(n); b.title = 'サスペンション'+n;
         b.addEventListener('click', ()=>{
-          state.suspensionNo = (String(state.suspensionNo)===String(n)) ? null : n;
+          // ver.18.10：番号は複数選択。昇順にカンマ区切りで保持し、そのままフォルダ名にする（例：9,11）
+          const set = suspensionList();
+          const nums = set.includes(n) ? set.filter(x=>x!==n) : set.concat(n);
+          state.suspensionNo = nums.length ? nums.sort((a,b)=>a-b).join(',') : null;
           renderSuspensionButtons(); updateStagePreviewMedia(); saveState();
         });
         host.appendChild(b);
       });
     }
-    host.querySelectorAll('.susp-btn').forEach(b=> b.classList.toggle('active-state', String(state.suspensionNo)===b.dataset.susp));
+    host.querySelectorAll('.susp-btn').forEach(b=> b.classList.toggle('active-state', suspensionList().includes(Number(b.dataset.susp))));
   });
 }
 function updateEffectUI(){
@@ -3258,9 +3392,51 @@ function reassignFaderFrom(startIndex, startDigit){
   let cursor = startDigit ? DIGIT_CYCLE.indexOf(startDigit) : 0;
   if(cursor<0) cursor = 0;
   for(let i=startIndex;i<state.cues.length;i++){
-    state.cues[i].fader = DIGIT_CYCLE[cursor % DIGIT_CYCLE.length];
+    const c = state.cues[i];
+    if(startDigit && i===startIndex){ c.faderManual = true; }
+    else if(c.faderManual && DIGIT_CYCLE.includes(c.fader)) cursor = DIGIT_CYCLE.indexOf(c.fader);   // 手動で設定した番号は維持
+    c.fader = DIGIT_CYCLE[cursor % DIGIT_CYCLE.length];
     cursor++;
   }
+}
+// 連番から外れている番号は「手動設定」とみなす（旧データ・CSV読込用）
+function markManualFaders(){
+  let cursor = 0;
+  state.cues.forEach(c=>{
+    const i = DIGIT_CYCLE.indexOf(c.fader);
+    if(i>=0 && i!==cursor%10){ c.faderManual = true; cursor = i; }
+    cursor++;
+  });
+}
+// 数字キーで使う番号：ログイン中は設定値、ログアウト中は上からの連番
+function effectiveFader(c){
+  return state.loggedIn ? c.fader : DIGIT_CYCLE[state.cues.indexOf(c) % DIGIT_CYCLE.length];
+}
+
+/* ---------- ver.18.10：デフォルト3行（登場／あいさつ／退場） ---------- */
+const DEFAULT_CUE_DEFS = [['fixed-entry','登場'],['fixed-greet','あいさつ'],['fixed-exit','退場']];
+function ensureDefaultCues(){
+  if(state.defaultCuesReady || !Array.isArray(state.cues)) return;
+  markManualFaders();
+  const head = DEFAULT_CUE_DEFS.every((d,i)=> state.cues[i] && String(state.cues[i].line).trim()===d[1]);
+  if(head) DEFAULT_CUE_DEFS.forEach((d,i)=>{ state.cues[i].id = d[0]; state.cues[i].fixed = true; });
+  else state.cues = DEFAULT_CUE_DEFS.map(d=>({
+    id:d[0], fixed:true, sec:'-', line:d[1], audio:'-', stage:'全照', bg:'', effect:'', susp:null,
+    strobe:'なし', fade:FADE_LABEL.none, fader:'1', source:'default'
+  })).concat(state.cues.filter(c=>!c.fixed));
+  reassignFaderFrom(0);
+  state.cues.forEach((c,i)=>{ c.orderNum = i+1; });
+  state.defaultCuesReady = true;
+}
+function normalCues(){ return state.cues.filter(c=>!c.fixed); }
+// ログアウト中のデフォルト3行の秒数は「-」固定
+function cueSecText(c){ return (c.fixed && !state.loggedIn) ? '-' : c.sec; }
+function isUneditedDefaultCue(c){ return !!c.fixed && c.stage==='全照' && !c.bg && !c.effect && c.strobe==='なし'; }
+// 読み込んだデータに新しい項目が無い場合の初期値
+function fillLoadedDefaults(data){
+  data.greetingText = data.greetingText || '';
+  data.lastWordText = data.lastWordText || '';
+  if(data.cues) data.defaultCuesReady = !!data.defaultCuesReady;
 }
 
 function recordCue(sec, source){
@@ -3322,6 +3498,7 @@ function recordCue(sec, source){
   // Ver.9.1：「順番だけ記録」のときは並べ替えず、記録した順（＝事前に指定した順番）のままにする
   if(orderOnly){ state.cues.forEach((c,i)=>{ c.orderNum = i+1; }); }
   else state.cues.sort((a,b)=>{
+    if(a.fixed || b.fixed) return (a.fixed?0:1) - (b.fixed?0:1);   // デフォルト3行は常に先頭
     const av = parseFloat(a.sec), bv = parseFloat(b.sec);
     const aNan = isNaN(av), bNan = isNaN(bv);
     if(aNan && bNan) return 0;
@@ -3346,7 +3523,7 @@ $('#cueTabAddBtn').addEventListener('click', ()=> recordCue(currentTimeSource(),
 let timingModeOn = false;
 let timingHistory = [];     // 「今」で確定したCueのid（「1つ戻す」用）
 let timingNotice = '';      // 直前の操作に対する注意書き（例：前のCueより早い秒数）
-function isPendingCue(c){ return c.sec==='-' || c.sec==null || isNaN(parseFloat(c.sec)); }
+function isPendingCue(c){ if(c.fixed) return false; return c.sec==='-' || c.sec==null || isNaN(parseFloat(c.sec)); }
 function pendingCues(){ return state.cues.filter(isPendingCue); }
 
 /* ---------- YouTube ---------- */
@@ -3506,12 +3683,14 @@ function setTimingMode(on){
 }
 // ver.15.2：タイミングモードの「▶ 再生／⏸ 一時停止」（黄色）は、画面上部のタイマー（ストップウォッチ）の開始・一時停止
 function toggleHeaderTimer(){
+  if(state.stopwatch.running) stopReading();   // 「⏸ 一時停止」では読み上げも止める
   (state.stopwatch.running ? $('#swStopBtn') : $('#swStartBtn')).click();
   tickTimingClock();
 }
 // 「▶音源再生／⏸ 一時停止」（水色）：音源・動画・YouTubeの再生／一時停止
 function togglePlaybackForTiming(){
   // 再生中なら一時停止
+  if(isAnyMediaPlaying()) stopReading();
   if(state.rehearsalVideoSrc && !video.paused && !video.ended){ video.pause(); return; }
   const playingId = Object.keys(audioTrackEls).find(id=>{ const t = audioTrackEls[id]; return t.audioEl && !t.audioEl.paused && !t.audioEl.ended; });
   if(playingId){ pauseTrackById(playingId); return; }
@@ -3525,16 +3704,32 @@ function togglePlaybackForTiming(){
   if(ytReady && state.youtubeId){ try{ ytPlayer.playVideo(); }catch(e){} return; }
   alert('再生できる音源・動画・YouTubeがありません。「音源追加」「動画ファイル選択」またはYouTubeのURLで、先に用意してください。');
 }
+// ver.18.10：デフォルト3行は0秒扱いで通過し、4行目以降から音源とタイマーを進める
+let keepReflectionUntil = 0;
+function startShowPlayback(){
+  keepReflectionUntil = performance.now() + 2000;
+  if(!state.stopwatch.running) $('#swStartBtn').click();
+  if(isAnyMediaPlaying()) return;
+  if(state.audioSources && state.audioSources.length){
+    const id = audioTrackEls[state.currentAudioTrackId] ? state.currentAudioTrackId : state.audioSources[0].id;
+    playTrackById(id);
+  }else if(state.rehearsalVideoSrc){ video.play().catch(()=>{}); }
+  else if(ytReady && state.youtubeId){ try{ ytPlayer.playVideo(); }catch(e){} }
+}
 function timingNow(){
   if(!timingModeOn || state.locked) return;
   const idx = state.cues.findIndex(isPendingCue);
   if(idx<0){ timingNotice = '秒数が未確定のCueはありません。'; updateTimingUI(); return; }
-  const t = currentTimeSource();
+  // 最初の「今」：停止中なら、4行目のCueから再生を始める
+  const firstStart = state.cues[idx]===normalCues()[0] && !isAnyMediaPlaying();
+  if(firstStart) startShowPlayback();
+  let t = currentTimeSource();
+  if(firstStart && (typeof t!=='number' || isNaN(t))) t = 0;
   if(typeof t!=='number' || isNaN(t)){
     alert('再生位置を取得できません。音源・動画・YouTubeのいずれかを用意して、再生してから「今」を押してください。');
     return;
   }
-  if(!isAnyMediaPlaying()){
+  if(!firstStart && !isAnyMediaPlaying()){
     if(!confirm(`再生が止まっています。停止中の位置（${t.toFixed(1)}秒）で、このCueの秒数を確定しますか？`)) return;
   }
   const cue = state.cues[idx];
@@ -3554,6 +3749,10 @@ function timingNow(){
 function liveNow(){
   if(!state.locked) return;
   ensureCueIds();
+  if(normalCues().length && !normalCues().some(isReflected)){
+    startShowPlayback();                              // タイマー開始で反映状況がリセットされるので、先に開始する
+    state.cues.filter(c=>c.fixed).forEach(markReflected);
+  }
   const cue = findNextCueAny();
   if(!cue) return;
   reflectCueForGame(cue);
@@ -3594,7 +3793,7 @@ function updateTimingUI(){
   const hosts = $all('.timing-host');
   if(!hosts.length) return;
   const pend = pendingCues();
-  const total = state.cues.length;
+  const total = normalCues().length;
   const next = pend[0];
   const youtubeOnly = !!(state.youtubeId && !(state.audioSources && state.audioSources.length) && !state.rehearsalVideoSrc);
   let info;
@@ -3664,7 +3863,7 @@ function tickAutoPlay(){
   if(autoPlayPrevClock!=null && t < autoPlayPrevClock - 0.5){ resetGameReflection(); }   // 巻き戻した・最初から再生し直した
   autoPlayPrevClock = t;
   ensureCueIds();
-  const due = state.cues.filter(c=> !isPendingCue(c) && !isReflected(c) && parseFloat(c.sec) <= t);
+  const due = state.cues.filter(c=> !c.fixed && !isPendingCue(c) && !isReflected(c) && parseFloat(c.sec) <= t);
   if(!due.length) return;
   // 途中から再生したときなど、同時に複数のCueが期限を過ぎていた場合は、秒数が最も大きいCueだけを画面に反映し、他は反映済みにする
   due.forEach(markReflected);
@@ -3682,7 +3881,7 @@ function tickAssist(){
   if(state.locked && state.gameMode==='both' && state.stopwatch.running){
     const t = currentStopwatchElapsedSec();
     show = state.cues.some(c=>{
-      if(isPendingCue(c)) return false;
+      if(c.fixed || isPendingCue(c)) return false;
       const s = parseFloat(c.sec);
       return t >= s - 0.5 && t < s + 0.5;
     });
@@ -3703,7 +3902,7 @@ function cueFollowIndex(){
   if(t!=null){
     let best = -Infinity;
     state.cues.forEach((c,i)=>{
-      if(isPendingCue(c)) return;
+      if(c.fixed || isPendingCue(c)) return;
       const sec = parseFloat(c.sec);
       if(sec <= t + 1e-6 && sec >= best){ best = sec; idx = i; }
     });
@@ -3905,7 +4104,7 @@ function isReflected(cue){ return !!(cue.id && gameReflectedIds.has(cue.id)); }
 function markReflected(cue){ if(cue.id) gameReflectedIds.add(cue.id); }
 function findNextCueByDigit(key){
   ensureCueIds();
-  return state.cues.find(c=> !isReflected(c) && c.fader===key);
+  return state.cues.find(c=> !isReflected(c) && effectiveFader(c)===key);
 }
 function findNextCueAny(){
   ensureCueIds();
@@ -4002,33 +4201,21 @@ function renderCueTable(){
       if(audioHighlighted){
         faderTd.textContent = '-';
         faderTd.contentEditable = 'false';
+      }else if(!state.loggedIn){
+        faderTd.textContent = String(idx+1);   // ver.18.10：ログアウト中は上からの連番（編集不可）
       }else if(state.locked){
         faderTd.textContent = c.fader || '';
-        faderTd.contentEditable = 'false';
-      }else if(state.loggedIn){
+      }else{
         faderTd.textContent = c.fader || '';
         faderTd.contentEditable = 'true';
         faderTd.addEventListener('blur', ()=>{
           const v = (faderTd.textContent||'').trim();
-          if(DIGIT_CYCLE.includes(v)){
+          if(DIGIT_CYCLE.includes(v) && v!==c.fader){
             reassignFaderFrom(idx, v);
             renderCueTable();
             saveState();
           }else{
             faderTd.textContent = c.fader || '';
-          }
-        });
-      }else{
-        faderTd.textContent = c.orderNum!=null ? String(c.orderNum) : String(idx+1);
-        faderTd.contentEditable = 'true';
-        faderTd.addEventListener('blur', ()=>{
-          const v = parseInt((faderTd.textContent||'').trim(),10);
-          if(!isNaN(v) && v>0){
-            applyOrderNumChange(c, v);
-            renderCueTable();
-            saveState();
-          }else{
-            faderTd.textContent = c.orderNum!=null ? String(c.orderNum) : String(idx+1);
           }
         });
       }
@@ -4037,23 +4224,33 @@ function renderCueTable(){
       CUE_FIELDS.forEach(f=>{
         const td = document.createElement('td');
         // Ver.8.0：ログアウト時はストロボの「Effect1」を「くるくる」と表示（ログイン時はEffect1のまま）
-        td.textContent = audioHighlighted ? '-' : ((f==='strobe') ? strobeDisplayLabel(c[f]) : c[f]);
+        td.textContent = audioHighlighted ? '-' : ((f==='strobe') ? strobeDisplayLabel(c[f]) : (f==='sec' ? cueSecText(c) : c[f]));
         // Ver.7.0 要件3.1：セリフ列は1行固定表示＋はみ出し部分を省略記号にし、
         // ホバー時にツールチップで全文を表示する
         if(f==='line'){
           td.classList.add('cue-line-cell');
           td.title = audioHighlighted ? '' : (c[f] || '');
         }
-        if(!audioHighlighted && !state.locked){
+        if(!audioHighlighted && !state.locked && state.loggedIn){   // ver.18.10：ログアウト中は編集不可
           td.contentEditable = 'true';
           td.addEventListener('blur', ()=>{
+            if(!td.isConnected) return;
             let v = td.textContent;
             if(f==='strobe'){ v = normalizeStrobeLabel(v); td.textContent = strobeDisplayLabel(v); }
+            if(f==='sec' && c.fixed) v = v.trim() || '-';
             c[f] = v;
             if(f==='line') td.title = td.textContent || '';
             // Ver.8.0：舞台・背景・Effect・ストロボの編集は、Subの自動保存データにも反映する
             if(f==='stage' || f==='bg' || f==='effect' || f==='strobe') updateSubForCue(c);
             saveState();
+          });
+        }
+        // ver.18.10：デフォルト行の秒数は、画面上部の全体タイマーからも指定できる（ログイン中）
+        if(f==='sec' && c.fixed && state.loggedIn && !state.locked && !audioHighlighted){
+          td.title = 'ダブルクリック（スマホは2回タップ）で全体タイマーの秒数を入力';
+          td.addEventListener('dblclick', ()=>{
+            c.sec = currentStopwatchElapsedSec().toFixed(1);
+            renderCueTable(); saveState();
           });
         }
         tr.appendChild(td);
@@ -4086,7 +4283,7 @@ function renderCueTable(){
       tr.addEventListener('click', ()=>{
         // 追加要望⑤：本番モード中は行クリックでそのCueを反映（グレー行も再反映可能）
         if(state.locked){ reflectCueForGame(c); }
-        else if(c.sec!=='-' && !isNaN(parseFloat(c.sec))){ video.currentTime = parseFloat(c.sec); }
+        else if(!c.fixed && c.sec!=='-' && !isNaN(parseFloat(c.sec))){ video.currentTime = parseFloat(c.sec); }
       });
       body.appendChild(tr);
     });
@@ -4275,7 +4472,10 @@ function importSheetCsv(text){
   });
   // Fader（順番）が読み込んだCSVに無い、または重複・不正のときは、連番を振り直す
   if(state.cues.some(c=>!DIGIT_CYCLE.includes(c.fader))) reassignFaderFrom(0);
+  markManualFaders();
   state.cues.forEach((c,i)=>{ c.orderNum = i+1; });
+  state.defaultCuesReady = false;
+  ensureDefaultCues();
   timingHistory = [];
   resetGameReflection();
   renderCueTable();
@@ -4637,6 +4837,7 @@ async function importStateFromZip(file){
   const label = String(file.name||'ZIP').replace(/\.zip$/i,'');
   const mergeInfo = mergeImportedSubEffect(json, label);
 
+  fillLoadedDefaults(json);
   state = Object.assign(state, json);
   state.cfxCurrentNo = nextBlankEffectNo(state.cfxCurrentNo || 1);   // ver.14.2：Effect No.13以降の空きNo.
   state.cfxOwnedNo = null;   // Ver.8.1 §9-2：ZIP読込時も自己所有Noをリセット
@@ -4814,11 +5015,14 @@ $('#importJsonInput').addEventListener('change', e=>{
    ============================================================ */
 $('#printBtn').addEventListener('click', ()=>{
   const printArea = $('#printArea');
-  printArea.innerHTML = `<h1>台本・キューシート</h1>` + scriptEditor.innerHTML +
+  const esc = t=> String(t==null?'':t).replace(/[&<>]/g, ch=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch]));
+  const block = (title, t)=> (t||'').trim() ? `<h2>${title}</h2><p style="white-space:pre-wrap;">${esc(t)}</p>` : '';
+  printArea.innerHTML = `<h1>台本・キューシート</h1>` + block('あいさつ', state.greetingText) + scriptEditor.innerHTML +
+    block('最後の一言', state.lastWordText) +
     `<h2>キューシート一覧</h2>` +
     `<table border="1" style="width:100%;border-collapse:collapse;">
       <tr><th>Fader</th><th>秒数</th><th>音源</th><th>セリフ</th><th>舞台</th><th>背景</th><th>Effect</th><th>ストロボ</th><th>フェード</th></tr>
-      ${state.cues.map(c=>`<tr><td>${c.fader||''}</td><td>${c.sec}</td><td>${c.audio}</td><td>${c.line}</td><td>${c.stage}</td><td>${c.bg}</td><td>${c.effect}</td><td>${c.strobe}</td><td>${c.fade}</td></tr>`).join('')}
+      ${state.cues.map((c,i)=>`<tr><td>${state.loggedIn ? (c.fader||'') : i+1}</td><td>${cueSecText(c)}</td><td>${c.audio}</td><td>${c.line}</td><td>${c.stage}</td><td>${c.bg}</td><td>${c.effect}</td><td>${c.strobe}</td><td>${c.fade}</td></tr>`).join('')}
     </table>`;
   window.print();
 });
@@ -5011,6 +5215,7 @@ function ensureDataShapes(){
   }else{
     state.stageMap = null;
   }
+  ensureDefaultCues();
   // Ver.8.1 §9-2：同一サイクル内の自己衝突回避用の一時フィールド（値の初期化のみ、リセットはapplyDataJson等で行う）
   if(state.cfxOwnedNo===undefined) state.cfxOwnedNo = null;
 
@@ -5793,6 +5998,7 @@ function downloadTextFile(fileName, text){
 // 3-1：Cue一覧の各Cueを、Subへ反映する（既にSubへ紐付いているCueは上書き更新、未紐付けは新規保存）
 function bulkSyncCuesToSub(){
   state.cues.forEach(cue=>{
+    if(isUneditedDefaultCue(cue)) return;   // 未設定のデフォルト行はSubへ反映しない
     if(cue.subNo!=null && cue.subRow!=null && linkedSubRow(cue)){
       updateSubForCue(cue);
     }else{
