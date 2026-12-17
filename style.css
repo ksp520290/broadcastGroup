@@ -495,6 +495,10 @@ body.locked .cue-tab-panel{max-height:var(--cue-panel-maxh,70vh);overflow-y:auto
 /* ④ アシスト付き練習：規定のCueタイミングの0.5秒前に出る「今！」バー（出現の1秒後に自動で消える） */
 .assist-now-bar{position:fixed;top:calc(var(--header-h) + 10px);left:50%;transform:translateX(-50%);z-index:950;padding:8px 56px;border-radius:12px;background:#e74c3c;color:#fff;font-size:30px;font-weight:bold;letter-spacing:.1em;box-shadow:0 4px 16px rgba(0,0,0,.4);pointer-events:none;}
 .assist-now-bar.hidden{display:none;}
+.assist-now-bar{width:min(440px,92vw);box-sizing:border-box;padding:8px 14px 12px;font-size:clamp(18px,5.5vw,26px);letter-spacing:0;text-align:center;font-variant-numeric:tabular-nums;}
+.cd-track{height:12px;margin-top:6px;border-radius:6px;background:rgba(255,255,255,.3);overflow:hidden;}
+#cueCdBar{height:100%;background:#fff;}
+#subNoInput.zip-sub,.zip-sub-label{color:#e00000;font-weight:900;}
 
 /* ver.17.2：台本のGoogleドキュメント同期（便利機能＞Googleログイン内） */
 .gdoc-sync-box{margin-top:18px;padding-top:12px;border-top:1px solid var(--border);}

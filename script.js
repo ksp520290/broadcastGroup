@@ -1359,7 +1359,8 @@ function buildSnapshot(){
     bgColorMode:state.bgColorMode, effectOnOff:state.effectOnOff, effectKind:state.effectKind, effectType:state.effectType,
     strobeOn:state.strobeOn, strobeMode:state.strobeMode, effectOn:state.effectOn, effectSubMode:state.effectSubMode,
     fadeMode:state.fadeMode, fadeDurationSec:state.fadeDurationSec, stageItems:state.stageItems, gdocUrl:state.gdocUrl,
-    greetingText:state.greetingText, lastWordText:state.lastWordText, defaultCuesReady:state.defaultCuesReady,
+    youtubeUrl:state.youtubeUrl||'', youtubeId:state.youtubeId||'', rehearsalVideoId:state.rehearsalVideoId||'',
+    videoList:(state.videoList||[]).filter(v=>!String(v.src).startsWith('data:')), greetingText:state.greetingText, lastWordText:state.lastWordText, defaultCuesReady:state.defaultCuesReady,
     // ver.18.10：履歴から再生する音源（本体はメモリとIndexedDBで保持）
     historyAudio:(state.audioSources||[]).map(t=>({id:t.id, name:t.name||'', src:t.src, startOffset:t.startOffset||0}))
   }));
@@ -1378,6 +1379,32 @@ $('#versionMemoListToggleBtn').addEventListener('click', ()=>{
 });
 // ver.16.1：履歴一覧の先頭に「標準」として並ぶ、テンプレートZIP（default_history.js）。削除はできない。
 //  選ぶと、ZIPを読み込んだときと同じ流れ（テンプレ・Cue・設定の置き換え／Sub・Effectは空きNo.へ追加）で反映する。
+function resetProjectMedia(keep){
+  if(window.pauseHistoryAudio) window.pauseHistoryAudio();
+  if(typeof stopReading==='function') stopReading();
+  const old = (state.audioSources||[]).map(t=>t.src).concat((state.videoList||[]).map(v=>v.src), state.rehearsalVideoSrc);
+  Object.keys(audioTrackEls).forEach(id=>{ const a=audioTrackEls[id].audioEl; delete audioTrackEls[id]; a.pause(); a.removeAttribute('src'); a.load(); });
+  const v=$('#rehearsalVideo'); v.pause(); v.removeAttribute('src'); v.load();
+  clearYouTube();
+  if(state.stopwatch.running) $('#swStopBtn').click();
+  state.stopwatch.elapsed = 0;
+  Object.assign(state, {audioSources:[], videoList:[], rehearsalVideoSrc:'', rehearsalVideoId:'', currentAudioTrackId:null, currentAudioLabel:'', cues:[]});
+  gameReflectedIds = new Set(); gameReflectHistory = []; lastReflectedCueForTiming = null;
+  // 履歴や新しい内容が参照していない一時URLだけを解放する
+  const used = JSON.stringify([state.versionMemos, keep]);
+  old.forEach(u=>{ if(String(u).startsWith('blob:') && !used.includes(u)) URL.revokeObjectURL(u); });
+}
+function markZipSubs(nos){
+  state.hlSubNos = nos;
+  if(nos.length) state.subNo = nos[0];
+  renderSubTab(); saveState();
+}
+function memoSubNos(m){
+  if(m.subNos) return m.subNos;
+  const hit = String(m.text).match(/^ZIP読込：.*Sub No\.([0-9〜、]+)/), out = [];
+  if(hit) hit[1].split('、').forEach(p=>{ const [a,b]=p.split('〜').map(Number); for(let n=a;n<=(b||a);n++) out.push(n); });
+  return out;
+}
 function restoreDefaultHistory(entry){
   if(!entry || !entry.data) return;
   const label = entry.label;
@@ -1392,11 +1419,13 @@ function restoreDefaultHistory(entry){
   }
   const mergeInfo = mergeImportedSubEffect(json, label);
   fillLoadedDefaults(json);
+  resetProjectMedia(json);
   state = Object.assign(state, json);
   state.cfxCurrentNo = nextBlankEffectNo(state.cfxCurrentNo || 1);
   state.cfxOwnedNo = null;
   applyAllSettingsToUI();
-  saveState();
+  renderAudioTracks(); restoreYouTubeFromState();
+  markZipSubs(mergeInfo.subNos);
   const parts = [];
   if(mergeInfo.subNos.length) parts.push('Sub No.'+rangeText(mergeInfo.subNos));
   if(mergeInfo.effNos.length) parts.push('Effect No.'+rangeText(mergeInfo.effNos));
@@ -1408,16 +1437,16 @@ function restoreVersionMemo(m){
   const snap = deepClone(m.snapshot);
   // ver.19.8 ③：履歴の音源一覧も復元（同じ音源は今のオブジェクトを使う。音源の記録が無い古い履歴は変えない）
   const audio = snap.historyAudio; delete snap.historyAudio;
+  const now = state.audioSources || [];
   if(audio && audio.length){
-    const now = state.audioSources || [];
-    if(window.pauseHistoryAudio) window.pauseHistoryAudio();
     snap.audioSources = audio.map(a=> now.find(t=>t.id===a.id) || Object.assign({}, a));
   }
   fillLoadedDefaults(snap);
+  resetProjectMedia(snap);
   Object.assign(state, snap);
   applyAllSettingsToUI();
-  renderAudioTracks();
-  saveState();
+  renderAudioTracks(); restoreYouTubeFromState();
+  markZipSubs(memoSubNos(m));
 }
 // ver.19.9 ④：音源ポップアップを開いたとき、メイン画面も同じ履歴の内容にする（現在の内容が上書きされるので確認する）
 window.onHistoryAudioOpen = function(m){
@@ -3709,7 +3738,7 @@ function loadYouTubeById(id){
           setYtStatus('✅ 読み込みました。再生ボタンで再生できます');
           updateTimingUI();
         },
-        onStateChange:()=>{ updateTimingUI(); },
+        onStateChange:()=>{ updateTimingUI(); if(window.syncYt) window.syncYt(); },
         onError:(e)=>{
           const code = e && e.data;
           if(code===101 || code===150) setYtStatus('この動画は埋め込み再生が許可されていません。音源ファイルを「音源追加」から追加してください。');
@@ -4022,19 +4051,21 @@ function tickAutoPlay(){
 function tickAssist(){
   const bar = $('#assistNowBar');
   if(!bar) return;
-  let show = false;
-  // ver.19.10：自動再生モードでも「今！」を出す（基準は音源・動画の再生位置。アシスト付き練習はこれまでどおりタイマー）
   let t = null;
   if(state.locked && state.gameMode==='both' && state.stopwatch.running) t = currentStopwatchElapsedSec();
   else if(state.locked && state.gameMode==='autoPlay') t = playbackClockSec();
-  if(t!=null){
-    show = state.cues.some(c=>{
-      if(c.fixed || isPendingCue(c)) return false;
-      const s = parseFloat(c.sec);
-      return t >= s - 0.5 && t < s + 0.5;
-    });
-  }
+  let prev = 0, next = Infinity;
+  if(t!=null) state.cues.forEach(c=>{
+    if(c.fixed || isPendingCue(c)) return;
+    const s = parseFloat(c.sec);
+    if(s<=t) prev = Math.max(prev,s); else if(s<next) next = s;
+  });
+  const show = t!=null && next!==Infinity;
   bar.classList.toggle('hidden', !show);
+  if(!show) return;
+  const left = Math.ceil(next - t);
+  $('#cueCdText').textContent = `次のキューまで残り${left}秒！`;
+  $('#cueCdBar').style.width = Math.min(100, left / Math.max(1, Math.ceil(next - prev)) * 100) + '%';
 }
 // Cue一覧の自動追従：再生バー（再生位置）に合わせて、現在進行中のCueの位置までCue一覧をスクロールする
 let cueFollowLastKey = null, lastCuePanelMaxH = 0;
@@ -5014,7 +5045,8 @@ async function importStateFromZip(file){
   if(mergeInfo.subNos.length) parts.push('Sub No.'+rangeText(mergeInfo.subNos));
   if(mergeInfo.effNos.length) parts.push('Effect No.'+rangeText(mergeInfo.effNos));
   const memoText = `ZIP読込：${label}` + (parts.length ? `（${parts.join('／')}）` : '');
-  state.versionMemos.unshift({id:uid(), text:memoText, date:new Date().toLocaleString('ja-JP'), snapshot:buildSnapshot()});
+  state.versionMemos.unshift({id:uid(), text:memoText, date:new Date().toLocaleString('ja-JP'), snapshot:buildSnapshot(), subNos:mergeInfo.subNos});
+  state.hlSubNos = [];
   renderVersionMemos();
   saveState();
   alert('読み込みが完了しました。\n履歴に追加しました：' + memoText);
@@ -5624,6 +5656,11 @@ function renderSubTab(){
   const no = state.subNo || 1;
   const rows = ensureSubPage(no);
   $('#subNoInput').value = no;
+  const hl = (state.hlSubNos||[]).includes(Number(no));
+  $('#subNoInput').classList.toggle('zip-sub', hl);
+  let tag = $('#zipSubLabel');
+  if(!tag){ tag = document.createElement('span'); tag.id='zipSubLabel'; tag.className='zip-sub-label'; $('#subNoInput').closest('label').after(tag); }
+  tag.textContent = (state.hlSubNos||[]).length ? `このZIPのSub No.${rangeText(state.hlSubNos)}` : '';
   updateSubClipUi();
   $('#subTitleInput').value = state.subTitles[no] || '';
   const body = $('#subTableBody');

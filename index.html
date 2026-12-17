@@ -213,6 +213,7 @@
         <label class="voice-settings-row">ルーム名（合言葉）。同じ名前を入れた端末どうしが同期します
           <input type="text" id="fbRoomInput" placeholder="例：stage-2026" autocomplete="off">
         </label>
+        <label style="display:block;margin:8px 0;"><input type="checkbox" id="fbAutoPlay" checked> 自動再生モード（相手の再生に合わせて自動で再生）</label>
         <button id="fbConnectBtn" class="primary-btn">接続</button>
         <button id="fbQrBtn" style="margin-top:6px;width:100%;">📷 QRコードを表示（もう1台で読み取って接続）</button>
         <div id="fbQrBox" class="hint" style="text-align:center;"></div>
@@ -657,7 +658,7 @@
 </footer>
 
 <!-- ver.15.2：本番モード「アシスト付き練習」で、規定のCueタイミングの0.5秒前に出る「今！」バー（出現の1秒後に自動で消える） -->
-<div id="assistNowBar" class="assist-now-bar hidden" aria-live="polite">今！</div>
+<div id="assistNowBar" class="assist-now-bar hidden" ><div id="cueCdText"></div><div class="cd-track"><div id="cueCdBar"></div></div></div>
 
 <script src="default_history.js"></script>
 <script src="script.js"></script>

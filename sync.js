@@ -47,16 +47,68 @@
   }
   const serverNow = ()=> Date.now() + offsetMs;
 
-  /* ---------- 状態の取り出し・反映 ---------- */
-  function trackIndex(){
-    const playing = Object.keys(audioTrackEls).find(id=> audioTrackEls[id].audioEl && !audioTrackEls[id].audioEl.paused);
-    const id = playing || state.currentAudioTrackId || (state.audioSources[0] && state.audioSources[0].id);
-    return state.audioSources.findIndex(a=>a.id===id);
+  /* ---------- 音源の識別（内容のハッシュ）と再生位置の同期 ---------- */
+  const AUTO_KEY='stagePlanner_syncAuto', keys=new Map();
+  const autoOn=()=>localStorage.getItem(AUTO_KEY)!=='0';
+  let remote=null, lastMine=null, quietUntil=0, ytPrev=null;
+  function keyOf(src){
+    if(!keys.has(src)) keys.set(src, (async()=>{
+      const buf=await (await fetch(src)).arrayBuffer();
+      if(crypto.subtle) return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buf)),b=>b.toString(16).padStart(2,'0')).join('');
+      let h=2166136261; for(const b of new Uint8Array(buf)) h=Math.imul(h^b,16777619);
+      return 'f'+(h>>>0)+'-'+buf.byteLength;
+    })().catch(e=>{ keys.delete(src); throw e; }));
+    return keys.get(src);
   }
-  function audioSnapshot(){
-    const idx = trackIndex(); if(idx<0) return null;
-    const el = audioTrackEls[state.audioSources[idx].id].audioEl;
-    return {by:clientId, track:idx, playing:!el.paused, pos:el.currentTime||0, ts:SV};
+  const expected=a=> (a.pos||0) + (a.playing ? Math.max(0,(serverNow()-a.ts)/1000) : 0);
+  async function findEl(key){
+    for(const t of state.audioSources){ try{ if(await keyOf(t.src)===key && audioTrackEls[t.id]) return {t, el:audioTrackEls[t.id].audioEl}; }catch(e){} }
+    return null;
+  }
+  async function audioSnapshot(el){
+    const t = el ? state.audioSources.find(x=>audioTrackEls[x.id] && audioTrackEls[x.id].audioEl===el)
+      : state.audioSources.find(x=>audioTrackEls[x.id] && !audioTrackEls[x.id].audioEl.paused) || state.audioSources.find(x=>x.id===state.currentAudioTrackId);
+    if(!t){ return !el && state.youtubeId && ytReady ? {by:clientId,kind:'yt',key:state.youtubeId,playing:ytIsPlaying(),pos:ytTime(),ts:SV} : null; }
+    const a=audioTrackEls[t.id].audioEl, snap={by:clientId,kind:'file',playing:!a.paused&&!a.ended,pos:a.currentTime||0}, at=serverNow();
+    snap.key=await keyOf(t.src); snap.ts=Math.round(at);   // 操作した瞬間のサーバー時刻
+    return snap;
+  }
+  function blocked(){
+    if($q('#syncPlayBtn')) return;
+    const b=document.createElement('button'); b.id='syncPlayBtn'; b.className='primary-btn';
+    b.textContent='▶ 自動再生できませんでした。タップして同期再生';
+    b.style.cssText='position:fixed;left:16px;right:16px;bottom:16px;z-index:99998;padding:14px;';
+    b.onclick=()=>{ b.remove(); applyAudio(remote,true); };
+    document.body.appendChild(b);
+  }
+  async function applyAudio(a, force){
+    if(!a || !a.key) return;
+    if(!force && remote && a.ts<=remote.ts) return;   // 古い・重複した情報は無視
+    if(lastMine && a.by!==clientId && a.ts<lastMine) return;
+    remote=a;
+    if(!autoOn() && !force){ setStatus(`受信：相手は${a.playing?'再生中':'停止中'}（${expected(a).toFixed(1)}秒）。自動再生はOFFです。`); return; }
+    await follow(true);
+  }
+  async function follow(fresh){
+    const a=remote; if(!a || !connected) return;
+    const pos=expected(a);
+    if(a.kind==='yt'){
+      if(state.youtubeId!==a.key || !ytReady){ if(fresh) setStatus('⚠ 対象のYouTube音源がこの端末にありません（または読み込み中です）。'); return; }
+      if(fresh || Math.abs(ytTime()-pos)>1){ quietUntil=Date.now()+1500; ytPlayer.seekTo(pos,true); }
+      if(a.playing && !ytIsPlaying()){ quietUntil=Date.now()+1500; ytPlayer.playVideo(); if(fresh) setTimeout(()=>{ if(remote===a && !ytIsPlaying()) blocked(); },2500); }
+      else if(!a.playing && (fresh||ytIsPlaying())) ytPlayer.pauseVideo();
+      return;
+    }
+    const f=await findEl(a.key); if(a!==remote) return;
+    if(!f){ if(fresh) setStatus('⚠ 対象の音源がこの端末に読み込まれていません（別の音源は再生しません）。'); return; }
+    const el=f.el, target=expected(a), diff=target-el.currentTime;
+    if(el.duration && target>=el.duration){ el.pause(); return; }
+    if(fresh || (!el.seeking && Math.abs(diff)>0.5)){ if(Math.abs(diff)>0.1){ quietUntil=Date.now()+800; el.currentTime=target; } el.playbackRate=1; }
+    else el.playbackRate = a.playing && Math.abs(diff)>0.08 ? (diff>0?1.04:0.96) : 1;
+    if(a.playing && el.paused){
+      quietUntil=Date.now()+800; playTrackById(f.t.id);
+      el.play().then(()=>{ const x=expected(a); if(remote===a && Math.abs(el.currentTime-x)>0.3) el.currentTime=x; }).catch(blocked);
+    }else if(!a.playing && !el.paused){ quietUntil=Date.now()+800; el.pause(); }
   }
   function cueSnapshot(){
     ensureCueIds();
@@ -92,20 +144,47 @@
     applying--;
   }
   function applyPayload(p){ if(!p) return; if(p.audio) applyAudio(p.audio); if(p.cues) applyCues(p.cues); }
-  function localPayload(){ return {audio:audioSnapshot(), cues:cueSnapshot()}; }
+  async function localPayload(){ return {audio:await audioSnapshot().catch(()=>null), cues:cueSnapshot()}; }
   function hasLocalProgress(){ return state.cues.some(c=>isReflected(c)) || Object.values(audioTrackEls).some(t=>t.audioEl && (!t.audioEl.paused || t.audioEl.currentTime>0)); }
   function plain(p){ return JSON.parse(JSON.stringify(p||{}, (k,v)=> (v && v['.sv']) ? Date.now() : v)); }
 
   /* ---------- 送信 ---------- */
-  function publishAudio(){ if(!connected || applying) return; const a = audioSnapshot(); if(a) put('audio', a).catch(e=>setStatus('⚠ '+e.message)); }
+  async function publishAudio(el){
+    if(!connected) return;
+    try{
+      const a=await audioSnapshot(el); if(!a) return;
+      // 受信内容に追従して起きたイベントは送り返さない
+      if(remote && remote.key===a.key && remote.playing===a.playing && Math.abs(expected(remote)-a.pos)<1) return;
+      if(Date.now()<quietUntil) return;
+      if(!a.playing && el && state.audioSources.some(t=>audioTrackEls[t.id] && audioTrackEls[t.id].audioEl!==el && !audioTrackEls[t.id].audioEl.paused)) return;
+      if(remote && el) el.playbackRate=1;
+      remote=null; lastMine=a.ts===SV?serverNow():a.ts;
+      await put('audio', a);
+    }catch(e){ setStatus('⚠ '+e.message); }
+  }
   function publishCues(){ if(!connected || applying) return; put('cues', cueSnapshot()).catch(e=>setStatus('⚠ '+e.message)); }
-  window.syncAttachAudio = function(el, track){
-    const fire = ()=> publishAudio();
-    el.addEventListener('play', fire);
-    el.addEventListener('pause', fire);
-    el.addEventListener('ended', fire);
-    el.addEventListener('seeked', ()=>{ clearTimeout(seekTimer); seekTimer = setTimeout(fire, 150); });
+  window.syncAttachAudio = function(el){
+    const fire=()=>publishAudio(el);
+    ['play','pause','ended'].forEach(n=>el.addEventListener(n,fire));
+    el.addEventListener('seeked', ()=>{ clearTimeout(seekTimer); seekTimer=setTimeout(fire,150); });
   };
+  function ytChanged(){
+    if(!connected || Date.now()<quietUntil || !ytReady || !state.youtubeId) return;
+    const s=ytPlayer.getPlayerState(); if(s!==1 && s!==2 && s!==0) return;
+    const a={by:clientId,kind:'yt',key:state.youtubeId,playing:s===1,pos:ytTime(),ts:SV};
+    if(remote && remote.key===a.key && remote.playing===a.playing && Math.abs(expected(remote)-a.pos)<1.5) return;
+    remote=null; put('audio',a).catch(e=>setStatus('⚠ '+e.message));
+  }
+  window.syncYt=ytChanged;
+  setInterval(()=>{
+    if(!connected) return;
+    if(autoOn() && remote && remote.playing) follow(false);
+    if(state.youtubeId && ytReady){   // 停止中・再生中のシークを検出
+      const p=ytTime(), now=Date.now();
+      if(ytPrev && ytPrev.id===state.youtubeId && Math.abs(p-ytPrev.p-(ytIsPlaying()?(now-ytPrev.n)/1000:0))>1.5) ytChanged();
+      ytPrev={id:state.youtubeId,p,n:now};
+    }
+  },1000);
   [['reflectCueForGame'],['liveBack'],['resetGameReflection']].forEach(([n])=>{
     const orig = window[n]; if(typeof orig!=='function') return;
     window[n] = function(){ const r = orig.apply(this, arguments); publishCues(); return r; };
@@ -143,7 +222,7 @@
       await measureOffset();
       const remote = await getRoom();
       const remoteHas = !!(remote && (remote.audio || remote.cues));
-      const local = localPayload();
+      const local = await localPayload();
       let adopt = remoteHas ? 'remote' : 'local';
       if(remoteHas && hasLocalProgress()){
         adopt = await askConflict(!!viaQr);
@@ -172,7 +251,7 @@
     es.onerror = ()=>{ if(connected) setStatus('⚠ 通信が不安定です。自動で再接続します（本番モードはこの端末だけでも動作します）。'); };
     es.onopen = ()=>{ if(connected) setStatus(`接続中（ルーム：${room}）`); };
   }
-  function disconnect(){ connected = false; closeEs(); updateUI(); setStatus('切断しました。'); }
+  function disconnect(){ connected = false; remote = null; closeEs(); updateUI(); setStatus('切断しました。'); }
 
 
   /* ---------- QRコードでの接続 ----------
@@ -248,6 +327,7 @@
     $q('#fbCfgClearBtn').addEventListener('click', ()=>{ localStorage.removeItem(CFG_KEY); disconnect(); setStatus('設定を削除しました。'); });
     $q('#fbConnectBtn').addEventListener('click', ()=> connected ? disconnect() : connect(false));
     $q('#fbQrBtn').addEventListener('click', showQr);
+    const au=$q('#fbAutoPlay'); au.checked=autoOn(); au.onchange=()=>{ localStorage.setItem(AUTO_KEY, au.checked?'1':'0'); if(au.checked) follow(true); };
     $q('#fbRoomInput').value = localStorage.getItem(ROOM_KEY) || '';
     document.querySelectorAll('.conv-tab-btn[data-conv-tab="sync"]').forEach(b=> b.addEventListener('click', updateUI));
     setInterval(()=>{ const p = document.getElementById('convPane_sync'); if(p && !p.classList.contains('hidden')) renderBackup(); }, 1000);
