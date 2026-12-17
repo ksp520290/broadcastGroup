@@ -24,6 +24,7 @@
       return entry;
     })().finally(()=> loading.delete(track.id));
     loading.set(track.id, p);
+    if(window.loadProgress) window.loadProgress.track(p, entry=> !!entry);
     return p;
   }
   const isPlaying = ()=> Array.from(cache.values()).some(e=>!e.audio.paused);

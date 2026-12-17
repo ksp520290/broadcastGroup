@@ -329,8 +329,8 @@
     $q('#fbQrBtn').addEventListener('click', showQr);
     const au=$q('#fbAutoPlay'); au.checked=autoOn(); au.onchange=()=>{ localStorage.setItem(AUTO_KEY, au.checked?'1':'0'); if(au.checked) follow(true); };
     $q('#fbRoomInput').value = localStorage.getItem(ROOM_KEY) || '';
-    document.querySelectorAll('.conv-tab-btn[data-conv-tab="sync"]').forEach(b=> b.addEventListener('click', updateUI));
-    setInterval(()=>{ const p = document.getElementById('convPane_sync'); if(p && !p.classList.contains('hidden')) renderBackup(); }, 1000);
+    document.querySelectorAll('.other-tab-btn[data-other-tab="sync"]').forEach(b=> b.addEventListener('click', updateUI));
+    setInterval(()=>{ const p = document.getElementById('otherPane_sync'); if(p && !p.classList.contains('hidden')) renderBackup(); }, 1000);
     updateUI();
     handleQrHash();
   }

@@ -6,6 +6,7 @@
 <title>舞台演出プランナー</title>
 <link rel="stylesheet" href="style.css">    
 <link rel="icon" href="./icon.ico">
+<script src="loading.js"></script>
 <script src="lib/jszip.min.js"></script>
 <script src="lib/qrcode.js"></script>
 </head>
@@ -63,6 +64,17 @@
 </div>
 
 <!-- ==================== 「その他」画面（Ver.8.0：タブ切替UIに一本化。ログイン必須） ==================== -->
+<!-- 音源再生（専用画面） -->
+<div id="audioModal" class="modal-overlay hidden">
+<div class="modal-box">
+<button id="audioCloseBtn" class="modal-close-x" title="閉じる">✕</button>
+<h3>音源再生</h3>
+<p class="hint">履歴ごとの音源です。番号（①②…）を押すとポップアップが開き、再生・一時停止できます。ポップアップはドラッグで移動、「ー」で最小化できます。</p>
+      <ul id="audioHistoryList" class="memo-list"></ul>
+      <p class="hint hidden" id="audioHistoryEmpty">音源つきの履歴はまだありません。</p>
+    </div>
+</div>
+
 <div id="otherModal" class="modal-overlay hidden">
   <div class="modal-box other-box">
     <button id="otherCloseBtn" class="modal-close-x" title="閉じる">✕</button>
@@ -72,7 +84,7 @@
       <button class="other-tab-btn active" data-other-tab="admin">管理者画面</button>
       <button class="other-tab-btn" data-other-tab="data">データ管理</button>
       <button class="other-tab-btn" data-other-tab="input">入力モード</button>
-      <button class="other-tab-btn" data-other-tab="audio">音源再生</button>
+      <button class="other-tab-btn" data-other-tab="sync">本番同期</button>
       <button class="other-tab-btn" data-other-tab="convenience">便利機能</button>
     </div>
 
@@ -151,6 +163,7 @@
 
     <!-- 入力モード -->
     <div class="other-pane hidden" id="otherPane_input">
+<button id="saveDataBtn" class="primary-btn">データ保存</button>
       <p class="hint">Cue一覧の内容を、「データ管理＞テンプレ」をもとにフェーダー番号へ自動変換して表示します（表示のみ・編集不可）。</p>
       <div class="cue-table-wrap"><table class="cue-table input-mode-table">
         <thead><tr><th>Fader</th><th>テンプレ</th><th>舞台</th><th>ストロボ</th><th>背景</th><th>Effect</th></tr></thead>
@@ -158,14 +171,26 @@
       </table></div>
     </div>
 
-    <!-- ver.19.9 ④：音源再生（履歴の音源一覧） -->
-    <div class="other-pane hidden" id="otherPane_audio">
-      <p class="hint">履歴ごとの音源です。番号（①②…）を押すとポップアップが開き、再生・一時停止できます。ポップアップはドラッグで移動、「ー」で最小化できます。</p>
-      <ul id="audioHistoryList" class="memo-list"></ul>
-      <p class="hint hidden" id="audioHistoryEmpty">音源つきの履歴はまだありません。</p>
-    </div>
+    <!-- 本番同期（Firebase） -->
+      <div class="other-pane hidden" id="otherPane_sync">
+        <p class="hint">2台の端末で本番モードを同期します（音源の再生・一時停止・シーク位置、反映したCue）。Firebaseコンソールの「プロジェクトの設定 → マイアプリ → SDKの設定と構成」にある <b>Config の内容をそのまま貼り付け</b>てください（この端末のブラウザにだけ保存され、プログラムやGitHubには含まれません）。事前にFirebaseで「Realtime Database」を作成し、ルールで <code>rooms</code> の読み書きを許可しておく必要があります。</p>
+        <textarea id="fbCfgInput" rows="6" style="width:100%;font-family:monospace;font-size:12px;" placeholder='{ "apiKey": "…", "databaseURL": "https://….firebaseio.com", … }'></textarea>
+        <div class="conv-btn-row"><button id="fbCfgSaveBtn" class="primary-btn">設定を保存</button> <button id="fbCfgClearBtn">設定を削除</button> <span id="fbCfgState" class="hint"></span></div>
+        <label class="voice-settings-row">ルーム名（合言葉）。同じ名前を入れた端末どうしが同期します
+          <input type="text" id="fbRoomInput" placeholder="例：stage-2026" autocomplete="off">
+        </label>
+        <label style="display:block;margin:8px 0;"><input type="checkbox" id="fbAutoPlay" checked> 自動再生モード（相手の再生に合わせて自動で再生）</label>
+        <button id="fbConnectBtn" class="primary-btn">接続</button>
+        <button id="fbQrBtn" style="margin-top:6px;width:100%;">📷 QRコードを表示（もう1台で読み取って接続）</button>
+        <div id="fbQrBox" class="hint" style="text-align:center;"></div>
+        <p class="hint" id="fbStatus"></p>
+        <p class="hint"><b>競合の復元</b></p>
+        <div id="fbBackupBox" class="hint"></div>
+        <p class="hint"><b>オフライン対応</b></p>
+        <p class="hint" id="offlineStatus"></p>
+      </div>
 
-    <!-- 追加要望⑤：便利機能（直接書き込み／フェード秒数／Googlログイン／印刷・PDF／CSV入力／CSV出力 を集約） -->
+      <!-- 追加要望⑤：便利機能（直接書き込み／フェード秒数／Googlログイン／印刷・PDF／CSV入力／CSV出力 を集約） -->
     <div class="other-pane hidden" id="otherPane_convenience">
       <!-- 追加要望⑥：便利機能内サブタブの並び順 -->
       <div class="conv-tab-row" id="convTabRow">
@@ -174,8 +199,7 @@
         <button class="conv-tab-btn" data-conv-tab="google">Googlログイン</button>
         <button class="conv-tab-btn" data-conv-tab="image">画像管理</button>
         <button class="conv-tab-btn" data-conv-tab="stagecsv">ステージ表示CSV</button>
-        <button class="conv-tab-btn" data-conv-tab="sync">本番同期</button>
-        <button class="conv-tab-btn" data-conv-tab="print">印刷・PDF</button>
+                <button class="conv-tab-btn" data-conv-tab="print">印刷・PDF</button>
         <button class="conv-tab-btn" data-conv-tab="csvimport">CSV入力</button>
         <button class="conv-tab-btn" data-conv-tab="csvexport">CSV出力</button>
         <button class="conv-tab-btn" data-conv-tab="voice">音声調整</button>
@@ -203,25 +227,6 @@
         <p class="hint">画像／背景が切り替わる際のフェード時間（秒）です。</p>
         <input type="number" id="fadeSecInput" min="0" step="0.1" style="width:100%;padding:8px;margin:8px 0;">
         <button id="fadeSecSaveBtn" class="primary-btn">保存</button>
-      </div>
-
-      <!-- 本番同期（Firebase） -->
-      <div class="conv-pane hidden" id="convPane_sync">
-        <p class="hint">2台の端末で本番モードを同期します（音源の再生・一時停止・シーク位置、反映したCue）。Firebaseコンソールの「プロジェクトの設定 → マイアプリ → SDKの設定と構成」にある <b>Config の内容をそのまま貼り付け</b>てください（この端末のブラウザにだけ保存され、プログラムやGitHubには含まれません）。事前にFirebaseで「Realtime Database」を作成し、ルールで <code>rooms</code> の読み書きを許可しておく必要があります。</p>
-        <textarea id="fbCfgInput" rows="6" style="width:100%;font-family:monospace;font-size:12px;" placeholder='{ "apiKey": "…", "databaseURL": "https://….firebaseio.com", … }'></textarea>
-        <div class="conv-btn-row"><button id="fbCfgSaveBtn" class="primary-btn">設定を保存</button> <button id="fbCfgClearBtn">設定を削除</button> <span id="fbCfgState" class="hint"></span></div>
-        <label class="voice-settings-row">ルーム名（合言葉）。同じ名前を入れた端末どうしが同期します
-          <input type="text" id="fbRoomInput" placeholder="例：stage-2026" autocomplete="off">
-        </label>
-        <label style="display:block;margin:8px 0;"><input type="checkbox" id="fbAutoPlay" checked> 自動再生モード（相手の再生に合わせて自動で再生）</label>
-        <button id="fbConnectBtn" class="primary-btn">接続</button>
-        <button id="fbQrBtn" style="margin-top:6px;width:100%;">📷 QRコードを表示（もう1台で読み取って接続）</button>
-        <div id="fbQrBox" class="hint" style="text-align:center;"></div>
-        <p class="hint" id="fbStatus"></p>
-        <p class="hint"><b>競合の復元</b></p>
-        <div id="fbBackupBox" class="hint"></div>
-        <p class="hint"><b>オフライン対応</b></p>
-        <p class="hint" id="offlineStatus"></p>
       </div>
 
       <!-- Googlログイン -->
@@ -400,7 +405,7 @@
 <div id="gameModeChoiceModal" class="modal-overlay hidden">
   <div class="modal-box">
     <h3>本番モードの練習方法を選んでください</h3>
-    <p class="hint">練習モード→本番モードへ切り替える際、以下のいずれかを選択してください。</p>
+    <p class="hint">編集モード→本番モードへ切り替える際、以下のいずれかを選択してください。</p>
     <div class="tutorial-btn-row" style="flex-direction:column;gap:8px;">
       <button id="gameModeChoice_autoPlay" class="primary-btn" style="width:100%;" title="「タイミングモード」で保存した秒数どおりに、照明（Cue）が自動で切り替わります">自動再生モード</button>
       <button id="gameModeChoice_both" class="primary-btn" style="width:100%;" title="規定のCueタイミングの0.5秒前に「今！」と表示されます">アシスト付き練習</button>
@@ -449,9 +454,9 @@
       <button id="loginBtn">ログイン</button>
       <button id="settingsMenuBtn" class="hidden">⚙ 設定</button>
       <div id="settingsMenu" class="settings-menu hidden">
-        <button id="lockModeToggle">🔓 練習モード</button>
-        <button id="saveDataBtn">データを保存</button>
+        <button id="lockModeToggle">🔒 本番モード</button>
         <button id="consoleExportBtn">調光卓出力</button>
+<button id="openAudioBtn">音源再生</button>
         <button id="openOtherBtn">その他</button>
         <button id="memberTutorialBtn" style="background:#95C68A;">班員の方へ</button>
         <button id="logoutBtn">ログアウト</button>

@@ -2,8 +2,8 @@
    ・アプリ本体（HTML/JS/CSS/ライブラリ/設定JSON）をキャッシュし、通信が無くても起動できるようにする。
    ・音源とCueデータは offline.js が IndexedDB（と localStorage）へ保存する。
    ・ステージ画面の画像・動画（stage/ 以下）と Firebase の通信は、キャッシュの対象外（オンライン時のみ）。 */
-const CACHE = 'stage-planner-shell-v20.4';
-const SHELL = ['./', 'index.html', 'script.js', 'sync.js', 'offline.js', 'history-audio.js', 'templatebot.js', 'style.css', 'default_history.js', 'lib/jszip.min.js', 'lib/qrcode.js', 'data.json', 'admin.json', 'icon.ico'];
+const CACHE = 'stage-planner-shell-v20.4-r2';
+const SHELL = ['./', 'index.html', 'loading.js', 'script.js', 'sync.js', 'offline.js', 'history-audio.js', 'templatebot.js', 'style.css', 'default_history.js', 'lib/jszip.min.js', 'lib/qrcode.js', 'data.json', 'admin.json', 'icon.ico'];
 
 self.addEventListener('install', e=>{
   e.waitUntil(caches.open(CACHE).then(c=> Promise.all(SHELL.map(u=> c.add(new Request(u, {cache:'reload'})).catch(()=>{})))).then(()=> self.skipWaiting()));

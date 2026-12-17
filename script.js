@@ -454,6 +454,7 @@ function updateLoginUI(){
     tutorialSettingsPinned = false;
     $('#settingsMenu').classList.add('hidden');
     $('#otherModal').classList.add('hidden');   // 「その他」はログイン必須
+    $('#audioModal').classList.add('hidden');
     // ログアウト時：実行中なら停止するが、経過時間は保持する
     if(state.stopwatch.running){
       state.stopwatch.running = false;
@@ -859,10 +860,10 @@ function buildGeneralTutorialSteps(){
 function buildMemberTutorialSteps(){
   const steps = [];
   steps.push({title:'Welcome', body:'ログインしたということは、、、放送班員ですね！一緒にこのウェブサイトの”班員”の使い方を学んでいきましょう！また、この説明は”班員の方へ”からいつでも閲覧可能なのでわからなくなった場合はぜひ活用してくださいね！', target:null});
-  steps.push({title:'データを保存', body:'「データを保存」を押すと、現在のCue内容がデータ管理＞Subへ自動的に書き込まれます（ID1は「司会」、ID2は「全照」の初期枠で、ID3以降にCueが順番に入ります）。', target:'#saveDataBtn'});
+  steps.push({title:'データ保存', body:'「その他」→「入力モード」の「データ保存」を押すと、現在のCue内容がデータ管理＞Subへ自動的に書き込まれます（ID1は「司会」、ID2は「全照」の初期枠で、ID3以降にCueが順番に入ります）。', target:'#openOtherBtn'});
   steps.push({title:'調光卓出力', body:'「調光卓出力」を押すと、調光卓に読み込ませるためのファイル（sub.dat／effect.dat）を出力できます。', target:'#consoleExportBtn'});
-  steps.push({title:'練習モードボタン', body:'このボタンで「練習モード」と「本番モード」を切り替えます。ログインしていないと本番モードには切り替えられません。実際に「練習モード」ボタンを押して、本番モードに切り替えてみましょう。', target:'#lockModeToggle'});
-  steps.push({title:'本番モードの説明１', body:'本番モードに切り替える際は「自動再生モード」「アシスト付き練習」「本番想定モード」の3つから練習方法を選べます。「自動再生モード」は、タイミングモードで保存した秒数どおりに照明が自動で切り替わります。「アシスト付き練習」は、Cueの規定タイミングの0.5秒前に「今！」と表示されます。「本番想定モード」は、数字キーなどで自分で切り替えて練習します。まずは焦らず、自分に合った方法を選んで練習してみましょう。それでは、もう一度ボタンを押して練習モードに戻してみましょう。', target:'#lockModeToggle'});
+  steps.push({title:'モード切り替えボタン', body:'このボタンで「編集モード」と「本番モード」を切り替えます。ボタンには切り替え先の名前が表示されます。ログインしていないと本番モードには切り替えられません。実際に「本番モード」ボタンを押して、本番モードに切り替えてみましょう。', target:'#lockModeToggle'});
+  steps.push({title:'本番モードの説明１', body:'本番モードに切り替える際は「自動再生モード」「アシスト付き練習」「本番想定モード」の3つから練習方法を選べます。「自動再生モード」は、タイミングモードで保存した秒数どおりに照明が自動で切り替わります。「アシスト付き練習」は、Cueの規定タイミングの0.5秒前に「今！」と表示されます。「本番想定モード」は、数字キーなどで自分で切り替えて練習します。まずは焦らず、自分に合った方法を選んで練習してみましょう。それでは、もう一度ボタンを押して編集モードに戻してみましょう。', target:'#lockModeToggle'});
   steps.push({title:'本番モードの説明２', body:'本番モード中は数字キー（1〜0）を押すと、Fader列の数字と一致するCueが順番にステージへ反映されます。反映されたCueはCue一覧上で色が変わります。また、画面の再生バーの「今」を押すと次のCueの照明が反映され、「↩ 1つ戻す」を押すと1つ前のCueの照明に戻ります。', target:'.game-cue-panel .cue-table'});
   steps.push({title:'本番モードの説明３', body:'「アシスト付き練習」「本番想定モード」を選んだ場合、全てのCueを消化するか本番モードを終了すると、リザルト画面が表示されます。ここでCueごとの規定タイミングとの誤差が確認でき、誤差0.3秒以内なら合格です。', target:'#resultModal'});
   steps.push({title:'完了', body:'お疲れさまでした！基本は以上です。これで講堂での舞台演出に関しては心配いりません！本番モードでの特訓も忘れずに！※もしもっと知りたい方は”その他”をタップしてください！情報の濁流と先輩方が触れてきた(変人の)世界の一部を体感できますよ！※この説明は”班員の方へ”からいつでも閲覧可能なのでわからなくなった場合はぜひ活用してくださいね！', target:'#openOtherBtn'});
@@ -876,7 +877,7 @@ function buildOtherTutorialSteps(){
   steps.push({title:'その他の説明１：管理者画面', body:'「管理者画面」タブでは、ログインに使えるID・パスワードの管理ができます。', target:'[data-other-tab="admin"]'});
   steps.push({title:'その他の説明２：データ管理', body:'「データ管理」タブでは、テンプレ・フェーダー・Sub・Effectの4つのデータを編集できます。', target:'[data-other-tab="data"]'});
   steps.push({title:'その他の説明３：入力モード', body:'「入力モード」タブでは、Cue一覧をテンプレをもとにフェーダー番号へ自動変換した表を確認できます。', target:'[data-other-tab="input"]'});
-  steps.push({title:'その他の説明４：音源再生', body:'「音源再生」タブでは、履歴ごとの音源（①②…）を選んで再生・一時停止できます。', target:'[data-other-tab="audio"]'});
+  steps.push({title:'その他の説明４：本番同期', body:'「本番同期」タブでは、2台の端末で本番モードを同期できます。', target:'[data-other-tab="sync"]'});
   steps.push({title:'その他の説明５：便利機能', body:'「便利機能」タブには、直接書き込み・フェード秒数・Googlログイン（台本のGoogleドキュメント同期を含む）・画像管理・ステージ表示CSV・印刷・PDF・CSV入出力・音声調整（読み上げ音声の設定）がまとまっています。', target:'[data-other-tab="convenience"]'});
   steps.push({title:'データ管理の説明１：テンプレ', body:'「テンプレ」では、舞台・ストロボ・背景の各テンプレートとフェーダー番号を紐づけます。', target:'[data-dm-tab="template"]'});
   steps.push({title:'データ管理の説明２：フェーダー', body:'「フェーダー」では、各フェーダー番号のpatch名称・通称を管理します。', target:'[data-dm-tab="fader"]'});
@@ -1104,8 +1105,8 @@ function closeTutorial(finished){
   const st = $('#tutorialStatus'); if(st) st.classList.add('hidden');
 }
 // 「班員の方へ」チュートリアル：モード切替に応じて自動で次の説明へ進める
-//  4/8（index 3）：練習モード→本番モードに切り替わったら 5/8 へ
-//  5/8（index 4）：本番モード→練習モードに切り替わったら 6/8 へ
+//  4/8（index 3）：編集モード→本番モードに切り替わったら 5/8 へ
+//  5/8（index 4）：本番モード→編集モードに切り替わったら 6/8 へ
 function tutorialAdvanceOnModeChange(toLocked){
   if(!document.body.classList.contains('tutorial-active') || tutorialKind!=='member') return;
   if(toLocked && tutorialStepIndex===3){ tutorialStepIndex = 4; renderTutorialStep(); }
@@ -1218,7 +1219,7 @@ function applyAllSettingsToUI(){
   document.body.classList.toggle('dark-mode', state.darkMode);
   document.body.classList.toggle('light-mode', !state.darkMode);
   document.body.classList.toggle('locked', state.locked);
-  $('#lockModeToggle').textContent = state.locked ? '🔒 本番モード' : '🔓 練習モード';
+  $('#lockModeToggle').textContent = state.locked ? '🔓 編集モード' : '🔒 本番モード';
   $('#darkModeToggle').textContent = state.darkMode ? '☀' : '🌙';
   $('#scriptEditor').innerHTML = state.scriptHTML || '';
   syncExtraLineInputs();
@@ -1296,12 +1297,12 @@ $('#lockModeToggle').addEventListener('click', ()=>{
     return;
   }
   if(!state.locked){
-    // 追加要望⑫：練習モード→本番モードへ切り替える瞬間に3択モーダルを表示する
+    // 追加要望⑫：編集モード→本番モードへ切り替える瞬間に3択モーダルを表示する
     hideSettingsMenu();
     $('#gameModeChoiceModal').classList.remove('hidden');
     return;
   }
-  // 本番モード→練習モードへ戻す場合：リザルトが記録されていれば表示してから戻す
+  // 本番モード→編集モードへ戻す場合：リザルトが記録されていれば表示してから戻す
   state.locked = false;
   if(state.gameMode && state.gameTimingLog.length){ openResultModal(); }
   state.gameMode = null;
@@ -5910,7 +5911,6 @@ function switchOtherTab(tab){
   $all('.other-tab-btn').forEach(b=> b.classList.toggle('active', b.dataset.otherTab===tab));
   $all('.other-pane').forEach(p=> p.classList.toggle('hidden', p.id!=='otherPane_'+tab));
   if(tab==='input') renderInputModeTable();
-  else if(tab==='audio') renderAudioHistoryTab();
   else if(tab==='data') renderDataManager();
   else if(tab==='admin') renderAdminUsersTable();
   else if(tab==='convenience') renderConvenienceTab();
@@ -5929,6 +5929,14 @@ $('#openOtherBtn').addEventListener('click', ()=>{
   openOtherModal();   // ver.14.2：説明と同時に「その他」画面のポップアップも表示する
 });
 $('#otherCloseBtn').addEventListener('click', closeOtherModal);
+// 音源再生の専用画面（一覧の描画と再生は既存の処理をそのまま使う）
+$('#openAudioBtn').addEventListener('click', ()=>{
+  if(!state.loggedIn){ alert('ログインしてください。'); return; }
+  hideSettingsMenu();
+  renderAudioHistoryTab();
+  $('#audioModal').classList.remove('hidden');
+});
+$('#audioCloseBtn').addEventListener('click', ()=> $('#audioModal').classList.add('hidden'));
 $all('.other-tab-btn').forEach(b=> b.addEventListener('click', ()=> switchOtherTab(b.dataset.otherTab)));
 
 let currentDmTab = 'template';
